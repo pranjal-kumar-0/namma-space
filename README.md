@@ -175,3 +175,8 @@ It expects `keyframes/{corrected_images|images}`, `keyframes/{corrected_cameras|
 `t_00..t_23` camera-to-world) and `keyframes/depth` (16-bit mm PNG). `roomkit/polycam.py` picks the camera axis
 convention by checking which one makes the depth maps agree. `tests/make_polycam_synthetic.py` builds a fake
 export from an existing scan for testing.
+
+## Credits
+
+Icons: Solar by 480 Design, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), "Bold Duotone" style,
+inlined in `web/icons.js`.

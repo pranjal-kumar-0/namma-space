@@ -1,4 +1,5 @@
 <!doctype html>
+<!-- Icons: Solar by 480 Design, "Bold Duotone" style, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Inlined from web/icons.js. -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -63,7 +64,7 @@
   .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 40px; padding: 0 16px;
     border-radius: var(--r); border: 1px solid var(--border-2); background: var(--surface); font-weight: 600; font-size: 14px;
     white-space: nowrap; transition: background var(--fast) var(--ease), border-color var(--fast) var(--ease), color var(--fast) var(--ease); }
-  .btn svg { width: 18px; height: 18px; }
+  .btn svg { width: 20px; height: 20px; }
   .btn:hover { background: var(--subtle); border-color: rgba(15, 23, 42, .2); }
   .btn:active { background: #f1f5f9; }
   .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
@@ -76,12 +77,12 @@
   .btn[disabled] { opacity: .45; pointer-events: none; }
   .ib { width: 32px; height: 32px; display: inline-grid; place-items: center; border: 0; border-radius: var(--r-sm); background: none;
     color: var(--text-2); transition: background var(--fast) var(--ease), color var(--fast) var(--ease), transform var(--med) var(--ease); }
-  .ib svg { width: 18px; height: 18px; }
+  .ib svg { width: 20px; height: 20px; }
   .ib:hover { background: var(--hover); color: var(--text); }
   .chip { --c: var(--text-2); width: 32px; height: 32px; border-radius: 50%; display: inline-grid; place-items: center; flex: none;
     color: var(--c); background: color-mix(in srgb, var(--c) 12%, white); }
-  .chip svg { width: 17px; height: 17px; }
-  .chip.lg { width: 44px; height: 44px; } .chip.lg svg { width: 22px; height: 22px; }
+  .chip svg { width: 20px; height: 20px; }
+  .chip.lg { width: 44px; height: 44px; } .chip.lg svg { width: 24px; height: 24px; }
 
   /* ---------- left column: search + sheet ---------- */
   #side { position: absolute; top: var(--gap); left: var(--gap); width: var(--side); bottom: var(--gap); z-index: 10;
@@ -91,7 +92,7 @@
   .search .field { position: relative; display: flex; align-items: center; height: 48px; border-radius: 14px; padding: 0 8px 0 14px; gap: 10px;
     transition: box-shadow var(--fast) var(--ease), border-color var(--fast) var(--ease); }
   .search .field:focus-within { border-color: rgba(37, 99, 235, .45); box-shadow: 0 0 0 4px rgba(37, 99, 235, .12), var(--shadow); }
-  .search .field > svg { width: 18px; height: 18px; color: var(--text-3); }
+  .search .field > svg { width: 20px; height: 20px; color: var(--text-3); }
   .search input { flex: 1; min-width: 0; height: 100%; border: 0; background: none; font-size: 15px; padding: 0; }
   .search input:focus-visible { outline: none; }
   .search input::placeholder { color: var(--text-3); }
@@ -160,7 +161,7 @@
     min-width: 0; width: 100%; font-size: 14px; transition: border-color var(--fast), box-shadow var(--fast); }
   .input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(37, 99, 235, .15); outline: none; }
   select.input { appearance: none; padding-right: 34px; cursor: pointer;
-    background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 10px center / 16px; }
+    background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' color='%2364748b'%3E%3Cpath fill='currentColor' d='M2 12C2 17.5228 6.47715 22 12 22C17.5228 22 22 17.5228 22 12C22 6.47715 17.5228 2 12 2C6.47715 2 2 6.47715 2 12Z' opacity='.5'/%3E%3Cpath fill='currentColor' d='M15.5303 11.0303C15.8232 10.7374 15.8232 10.2626 15.5303 9.96967C15.2374 9.67678 14.7626 9.67678 14.4697 9.96967L12 12.4393L9.53033 9.96967C9.23744 9.67678 8.76256 9.67678 8.46967 9.96967C8.17678 10.2626 8.17678 10.7374 8.46967 11.0303L11.4697 14.0303C11.7626 14.3232 12.2374 14.3232 12.5303 14.0303L15.5303 11.0303Z'/%3E%3C/svg%3E") no-repeat right 10px center / 18px; }
   .form .acts { display: flex; gap: 8px; padding-top: 2px; }
   .form .acts .primary { flex: 1; }
 
@@ -186,7 +187,7 @@
   #steps li:hover { background: var(--hover); }
   #steps .si { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: var(--subtle);
     color: var(--text-2); border: 1px solid var(--border); flex: none; }
-  #steps .si svg { width: 17px; height: 17px; }
+  #steps .si svg { width: 20px; height: 20px; }
   #steps .st { flex: 1; min-width: 0; display: grid; }
   #steps .sm { font-weight: 500; }
   #steps .ss { font-size: 12px; color: var(--text-2); }
@@ -201,7 +202,7 @@
   .group { display: flex; flex-direction: column; border-radius: var(--r-md); padding: 4px; gap: 2px; }
   .tool { position: relative; width: 36px; height: 36px; display: grid; place-items: center; border: 0; background: none;
     border-radius: var(--r-sm); color: #334155; transition: background var(--fast) var(--ease), color var(--fast) var(--ease); }
-  .tool svg { width: 19px; height: 19px; }
+  .tool svg { width: 20px; height: 20px; }
   .tool:hover { background: var(--hover); color: var(--text); }
   .tool.on { background: var(--accent); color: #fff; }
   .tool.on:hover { background: var(--accent-2); }
@@ -286,8 +287,8 @@
     transition: transform var(--fast) var(--ease), background var(--fast), color var(--fast); }
   .pin::after { content: ''; position: absolute; left: 50%; bottom: -5px; width: 10px; height: 10px; margin-left: -5px; background: inherit;
     transform: rotate(45deg); border-radius: 0 0 3px 0; box-shadow: 2px 2px 3px -1px rgba(15, 23, 42, .12); z-index: -1; }
-  .pin i { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: var(--c); color: #fff; }
-  .pin i svg { width: 13px; height: 13px; stroke-width: 2.2; }
+  .pin i { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: var(--c); color: #fff; }
+  .pin i svg { width: 16px; height: 16px; }
   .poi .pin { --c: inherit; }
   .poi { --c: #64748b; }
   .pin:hover { transform: translateX(-50%) scale(1.06); }
@@ -307,7 +308,7 @@
   #walkSign { position: absolute; top: var(--gap); left: 50%; transform: translateX(-50%); width: 400px; z-index: 11;
     display: flex; align-items: center; gap: 14px; padding: 12px 18px 12px 12px; border-radius: var(--r-lg); animation: rise var(--med) var(--ease); }
   #walkSign .wi { width: 48px; height: 48px; border-radius: 12px; background: var(--accent); color: #fff; display: grid; place-items: center; flex: none; }
-  #walkSign .wi svg { width: 26px; height: 26px; stroke-width: 2.2; }
+  #walkSign .wi svg { width: 28px; height: 28px; }
   #walkSign .wt { flex: 1; min-width: 0; display: grid; }
   #walkSign .wm { font-size: 17px; font-weight: 600; letter-spacing: -.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #walkSign .ws { font-size: 13px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -361,8 +362,8 @@
     padding: 10px 16px; border-radius: var(--r-md); font-size: 14px; z-index: 60; max-width: min(460px, calc(100vw - 32px));
     box-shadow: var(--shadow-lg); display: flex; align-items: center; gap: 10px; visibility: hidden;
     transition: transform var(--med) var(--ease), opacity var(--med) var(--ease), visibility var(--med); }
-  #toast::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: #4ade80; flex: none; }
-  #toast.err::before { background: #f87171; }
+  #toast svg { width: 20px; height: 20px; color: #4ade80; }
+  #toast.err svg { color: #f87171; }
   #toast.show { transform: translate(-50%, 0); opacity: 1; visibility: visible; }
   body.walking #toast { bottom: 76px; }
 
@@ -428,11 +429,11 @@
   <div id="side">
     <div class="search" role="search">
       <div class="field float">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7.5"/><path d="m20.5 20.5-4.2-4.2"/></svg>
+        <i data-icon="search"></i>
         <input id="q" type="search" placeholder="Search places" autocomplete="off" spellcheck="false"
           role="combobox" aria-expanded="false" aria-controls="results" aria-label="Search places">
         <kbd>/</kbd>
-        <button class="ib" id="qClear" aria-label="Clear search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+        <button class="ib" id="qClear" aria-label="Clear search"><i data-icon="close"></i></button>
       </div>
       <ul id="results" class="float" role="listbox" hidden></ul>
     </div>
@@ -442,11 +443,11 @@
       <div class="view" data-view="home">
         <div class="vh">
           <div class="vt"><h2 id="scanName">Room3D</h2><p id="scanMeta"></p></div>
-          <div class="acts"><button class="ib collapse" aria-label="Collapse panel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m18 15-6-6-6 6"/></svg></button></div>
+          <div class="acts"><button class="ib collapse" aria-label="Collapse panel"><i data-icon="collapse"></i></button></div>
         </div>
         <div class="vb">
           <div class="sec"><span>Places</span><button class="btn ghost sm" id="addPlace2">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Add place</button></div>
+            <i data-icon="add"></i>Add place</button></div>
           <div id="places"></div>
           <p class="note" id="navNote"></p>
         </div>
@@ -456,8 +457,8 @@
         <div class="vh">
           <div class="vt"><h2>Directions</h2><p id="routeTo"></p></div>
           <div class="acts">
-            <button class="ib collapse" aria-label="Collapse panel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m18 15-6-6-6 6"/></svg></button>
-            <button class="ib" id="routeClose" aria-label="Close directions"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+            <button class="ib collapse" aria-label="Collapse panel"><i data-icon="collapse"></i></button>
+            <button class="ib" id="routeClose" aria-label="Close directions"><i data-icon="close"></i></button>
           </div>
         </div>
         <div class="vb">
@@ -468,8 +469,8 @@
           </div>
           <div id="routeSum" aria-live="polite"></div>
           <div class="route-acts">
-            <button class="btn primary lg" id="goBtn" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11 22 2l-9 19-2-8z"/></svg><span>Start</span></button>
-            <button class="btn lg" id="clearRoute" disabled>Exit</button>
+            <button class="btn primary lg" id="goBtn" disabled><i data-icon="go"></i><span>Start</span></button>
+            <button class="btn lg" id="clearRoute" disabled><i data-icon="exit"></i>Exit</button>
           </div>
           <ol id="steps"></ol>
         </div>
@@ -479,20 +480,20 @@
 
   <div class="rail">
     <div class="group float" id="tools" hidden>
-      <button class="tool" id="resetView" data-tip="Reset view" aria-label="Reset view"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg></button>
-      <button class="tool" id="topView" data-tip="Top view" aria-label="Top view"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M14.1 5.55a2 2 0 0 0 1.8 0l3.65-1.83A1 1 0 0 1 21 4.62v12.76a1 1 0 0 1-.55.9l-4.55 2.27a2 2 0 0 1-1.8 0L9.9 18.45a2 2 0 0 0-1.8 0l-3.65 1.83A1 1 0 0 1 3 19.38V6.62a1 1 0 0 1 .55-.9L8.1 3.45a2 2 0 0 1 1.8 0z"/><path d="M15 5.76v15"/><path d="M9 3.24v15"/></svg></button>
-      <button class="tool" id="addPlace" data-tip="Add place" aria-label="Add place"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M19.9 11.1A7.3 7.3 0 0 0 20 10a8 8 0 0 0-16 0c0 5 5.54 10.19 7.4 11.8a1 1 0 0 0 1.2 0l.82-.74"/><circle cx="12" cy="10" r="3"/><path d="M16 18h6"/><path d="M19 15v6"/></svg></button>
-      <button class="tool" id="tourBtn" data-tip="Replay the filmed walk" aria-label="Tour" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/></svg></button>
-      <button class="tool" id="walkBtn" data-tip="Walk in first person" data-tip-on="Exit walk (Esc)" aria-label="Walk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 16v-2.38C4 11.5 2.97 10.5 3 8c.03-2.72 1.49-6 4.5-6C9.37 2 10 3.8 10 5.5c0 3.11-2 5.66-2 8.68V16a2 2 0 1 1-4 0z"/><path d="M20 20v-2.38c0-2.12 1.03-3.12 1-5.62-.03-2.72-1.49-6-4.5-6C14.63 6 14 7.8 14 9.5c0 3.11 2 5.66 2 8.68V20a2 2 0 1 0 4 0z"/><path d="M16 17h4"/><path d="M4 13h4"/></svg></button>
+      <button class="tool" id="resetView" data-tip="Reset view" aria-label="Reset view"><i data-icon="reset"></i></button>
+      <button class="tool" id="topView" data-tip="Top view" aria-label="Top view"><i data-icon="top"></i></button>
+      <button class="tool" id="addPlace" data-tip="Add place" aria-label="Add place"><i data-icon="add"></i></button>
+      <button class="tool" id="tourBtn" data-tip="Replay the filmed walk" aria-label="Tour" hidden><i data-icon="tour"></i></button>
+      <button class="tool" id="walkBtn" data-tip="Walk in first person" data-tip-on="Exit walk (Esc)" aria-label="Walk"><i data-icon="walk"></i></button>
     </div>
     <div class="group float">
-      <button class="tool" id="menuBtn" data-tip="Settings and scans" aria-label="Settings and scans" aria-expanded="false" aria-controls="menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7h-9"/><path d="M14 17H5"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/></svg></button>
+      <button class="tool" id="menuBtn" data-tip="Settings and scans" aria-label="Settings and scans" aria-expanded="false" aria-controls="menu"><i data-icon="settings"></i></button>
     </div>
   </div>
 
   <div id="menu" class="float" hidden role="dialog" aria-label="Settings and scans">
     <div class="menu-h"><div class="brand"><i></i>Room3D</div>
-      <button class="ib" id="menuClose" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
+      <button class="ib" id="menuClose" aria-label="Close"><i data-icon="close"></i></button></div>
     <div class="seg" role="tablist">
       <button role="tab" aria-selected="true" data-tab="view">View</button>
       <button role="tab" aria-selected="false" data-tab="cuts">Furniture<span class="count" id="objCount"></span></button>
@@ -538,7 +539,7 @@
     </section>
     <section class="pane" data-pane="scans" hidden>
       <div class="scan-top">
-        <button class="btn primary" data-upload><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/></svg>Upload video</button>
+        <button class="btn primary" data-upload><i data-icon="upload"></i>Upload video</button>
       </div>
       <div id="scans"></div>
       <div class="downloads" id="downloads" hidden></div>
@@ -564,7 +565,7 @@
         <li>Keep some floor in view. 20 to 60 seconds is enough.</li>
         <li>Avoid quick turns and close-ups of blank walls.</li>
       </ol>
-      <button class="btn primary lg" data-upload>Upload video</button>
+      <button class="btn primary lg" data-upload><i data-icon="upload"></i>Upload video</button>
     </div>
   </div>
 </main>
@@ -580,7 +581,9 @@ import { PLYLoader } from 'three/addons/loaders/PLYLoader.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as nav from './nav.js';
 import { createFirstPerson, damp } from './fpcontrols.js';
-import { CATEGORIES, catChip, catLabel, deletePoi, fadePins, fetchPois, ico, makePin, makeSearch, savePoi } from './pois.js';
+import { CATEGORIES, catChip, catLabel, deletePoi, fadePins, fetchPois, makePin, makeSearch, savePoi } from './pois.js';
+import { SOLAR, hydrateIcons, icon } from './icons.js';
+hydrateIcons();
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -1377,12 +1380,8 @@ function progress(x, z) {
 }
 
 const TURN = {
-  start: ico('<path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>'),
-  arrive: ico('<path d="M20 10c0 5-5.54 10.19-7.4 11.8a1 1 0 0 1-1.2 0C9.54 20.19 4 15 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/>'),
-  left: ico('<path d="M9 14 4 9l5-5"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/>'),
-  right: ico('<path d="m15 14 5-5-5-5"/><path d="M4 20v-7a4 4 0 0 1 4-4h12"/>'),
-  'slight left': ico('<path d="M7 17V7h10"/><path d="M17 17 7 7"/>'),
-  'slight right': ico('<path d="M7 7h10v10"/><path d="M7 17 17 7"/>'),
+  start: icon('straight'), arrive: icon('arrive'), left: icon('left'), right: icon('right'),
+  'slight left': icon('slightLeft'), 'slight right': icon('slightRight'),
 };
 const VERB = { start: 'Head straight', left: 'Turn left', right: 'Turn right', 'slight left': 'Bear left', 'slight right': 'Bear right' };
 const fromLabel = () => (walk.active ? 'where you are' : N.start?.label || YOU);
@@ -1509,11 +1508,7 @@ function flyToRoute(r) {
 
 // ---------------------------------------------------------------- place sheet
 const I = {
-  x: ico('<path d="M18 6 6 18"/><path d="m6 6 12 12"/>'), chev: ico('<path d="m18 15-6-6-6 6"/>'),
-  dir: ico('<path d="M10.6 2.6a2 2 0 0 1 2.8 0l8 8a2 2 0 0 1 0 2.8l-8 8a2 2 0 0 1-2.8 0l-8-8a2 2 0 0 1 0-2.8z"/><path d="M9 14v-2a2 2 0 0 1 2-2h5"/><path d="m14 7.5 2.5 2.5-2.5 2.5"/>'),
-  locate: ico('<path d="M2 12h3M19 12h3M12 2v3M12 19v3"/><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5"/>'),
-  edit: ico('<path d="M21.17 6.81a1 1 0 0 0-3.98-3.99L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.62l4.35-1.32a2 2 0 0 0 .83-.5z"/>'),
-  del: ico('<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>'),
+  x: icon('close'), chev: icon('collapse'), dir: icon('directions'), locate: icon('locate'), edit: icon('edit'), del: icon('del'),
 };
 const sheetHead = (title, sub = '', chip = '') => `<div class="vh">${chip}<div class="vt"><h2>${title}</h2>${sub ? `<p>${sub}</p>` : ''}</div>
   <div class="acts"><button class="ib collapse" aria-label="Collapse panel">${I.chev}</button><button class="ib x" aria-label="Close">${I.x}</button></div></div>`;
@@ -1708,6 +1703,12 @@ function buildWalkable(g) {
   mm.style.setProperty('--mm-w-s', Math.round(g.w * ss) + 'px');
   N.mapDirty = true;
 }
+// the destination on the minimap is the same Solar map pin as in the lists, drawn from an SVG image
+const destPin = new Image();
+destPin.src = 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="48" height="48" color="#f04438">`
+  + `<path d="M12 2C7.58 2 4 6 4 10.5c0 4.46 2.55 9.31 6.54 11.17a3.5 3.5 0 0 0 2.92 0C17.45 19.81 20 14.96 20 10.5 20 6 16.42 2 12 2Z" fill="#fff"/>`
+  + `${SOLAR.place[1]}</svg>`);
+destPin.onload = () => (N.mapDirty = true);
 let mapT = 0;
 function drawMap() {
   const mm = $('minimap'), g = N.grid;
@@ -1727,7 +1728,11 @@ function drawMap() {
     if (ring) { x.lineWidth = ring * dpr; x.strokeStyle = '#fff'; x.stroke(); }
   };
   for (const p of N.pois) if (N.dest?.id !== p.id) dot(...px(p.pos[0], p.pos[2]), 2.4, '#94a3b8');
-  if (N.dest && N.route) dot(...px(N.dest.pos[0], N.dest.pos[2]), 4.5, '#f04438', 1.5);
+  if (N.dest && N.route) {
+    const [a, b] = px(N.dest.pos[0], N.dest.pos[2]), z = 18 * dpr;
+    if (destPin.complete && destPin.naturalWidth) x.drawImage(destPin, a - z / 2, b - z * 0.9, z, z);   // tip on the spot
+    else dot(a, b, 4.5, '#f04438', 1.5);
+  }
   if (N.start && !walk.active) { const [a, b] = px(...N.start.xz); dot(a, b, 8, 'rgba(37,99,235,.18)'); dot(a, b, 4.5, '#2563eb', 2); }
   // heading: the walker, or where the orbit camera is looking from
   const f = camera.getWorldDirection(new THREE.Vector3());
@@ -1936,7 +1941,8 @@ function setTape(frac, what, stage) {
 let toastTimer;
 function toast(msg, err = false) {
   const t = $('toast');
-  t.textContent = msg;
+  t.innerHTML = icon(err ? 'warn' : 'ok');
+  t.append(msg);
   t.classList.toggle('err', err);
   t.classList.add('show');
   clearTimeout(toastTimer);
