@@ -49,10 +49,11 @@ A typical 30–60 s clip takes a few minutes on a multi-core CPU.
 ```
 
 Open a scan from the list. Toggle layers (points, walls, floor, ceiling, furniture, labels, camera
-path), and press **Walk** to drop into first-person free-roam:
+path), and press **Walk through** (the blue button at the bottom of the view) or `F` to drop into
+first-person free-roam:
 
 - **click the view** to capture the mouse (pointer lock, like a browser game): moving the mouse looks
-  around with no button held and a crosshair appears. `Esc` frees the mouse, a second `Esc` (or **Walk**)
+  around with no button held and a crosshair appears. `Esc` frees the mouse, a second `Esc` (or **Exit walk**, or `F`)
   leaves walk mode. Until you click, dragging turns the view
 - `W A S D` / arrow keys to move, with momentum (you speed up and coast to a stop), `Shift` to run
 - `R` toggles auto-walk forward, so you don't have to hold `W`; `W`, `S` or `R` stops it, `A` / `D` still strafe

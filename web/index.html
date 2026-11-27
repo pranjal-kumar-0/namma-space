@@ -315,11 +315,39 @@
   #walkSign .wd { text-align: right; padding-left: 12px; border-left: 1px solid var(--border); }
   #walkSign .wd b { display: block; font-size: 17px; font-weight: 600; }
   #walkSign .wd span { font-size: 12px; color: var(--text-2); }
-  #walkHud { position: absolute; left: 50%; bottom: var(--gap); transform: translateX(-50%); z-index: 6; display: flex; gap: 16px;
-    align-items: center; padding: 8px 14px; border-radius: var(--r-md); font-size: 12.5px; color: var(--text-2); white-space: nowrap;
+  /* hero action, bottom centre of the space between the left column and the minimap */
+  #walkDock { position: absolute; left: calc(var(--side) + 2 * var(--gap)); right: calc(var(--gap) + 196px); bottom: var(--gap); z-index: 9;
+    display: flex; flex-direction: column; align-items: center; gap: 10px; pointer-events: none; }
+  body:not(.has-scan) #walkDock { display: none; }
+  #walkDock > * { pointer-events: auto; }
+  .walk-cta { position: relative; display: inline-flex; align-items: center; height: 56px; padding: 0 12px 0 8px; border: 0; border-radius: 999px;
+    background: var(--accent); color: #fff; font: 600 16px/1 var(--font); letter-spacing: -.01em; white-space: nowrap;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .18), 0 1px 2px rgba(29, 78, 216, .35), 0 10px 28px -6px rgba(37, 99, 235, .55);
+    transition: background var(--fast) var(--ease), transform var(--fast) var(--ease), box-shadow var(--fast) var(--ease); }
+  .walk-cta .wc { display: inline-flex; align-items: center; gap: 10px; }
+  .walk-cta .wc-i { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: rgba(255, 255, 255, .16); }
+  .walk-cta svg { width: 20px; height: 20px; }
+  .walk-cta kbd { margin-left: 4px; background: rgba(255, 255, 255, .14); border-color: rgba(255, 255, 255, .3); color: #fff; }
+  .walk-cta:hover { background: var(--accent-2); transform: translateY(-1px);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .18), 0 1px 2px rgba(29, 78, 216, .35), 0 14px 32px -6px rgba(37, 99, 235, .6); }
+  .walk-cta:active { transform: translateY(0) scale(.98); }
+  .walk-cta:focus-visible { outline: 3px solid rgba(37, 99, 235, .4); outline-offset: 3px; }
+  .walk-cta .out { display: none; }
+  .walk-cta.hint::before { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+    animation: cta-pulse 1.8s var(--ease) 3; }
+  @keyframes cta-pulse { from { box-shadow: 0 0 0 0 rgba(37, 99, 235, .5); } to { box-shadow: 0 0 0 16px rgba(37, 99, 235, 0); } }
+  body.walking .walk-cta { height: 40px; padding: 0 8px 0 12px; background: var(--surface); color: var(--text); font-size: 14px;
+    box-shadow: 0 0 0 1px var(--border), var(--shadow); }
+  body.walking .walk-cta:hover { background: var(--subtle); }
+  body.walking .walk-cta .in { display: none; }
+  body.walking .walk-cta .out { display: inline-flex; gap: 8px; }
+  body.walking .walk-cta .out > svg { color: var(--text-2); }
+  body.walking .walk-cta kbd { background: var(--subtle); border-color: var(--border-2); color: var(--text-2); margin-left: 2px; }
+  #walkHud { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 16px; max-width: 100%;
+    align-items: center; padding: 8px 14px; border-radius: var(--r-md); font-size: 12.5px; color: var(--text-2);
     pointer-events: none; transition: opacity 400ms var(--ease), transform 400ms var(--ease); }
-  #walkHud span { display: inline-flex; align-items: center; gap: 6px; }
-  #walkHud.fade { opacity: 0; transform: translate(-50%, 8px); }
+  #walkHud span { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+  #walkHud.fade { opacity: 0; transform: translateY(8px); }
   #lockHint { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 4; pointer-events: none;
     background: rgba(15, 23, 42, .78); color: #fff; font-size: 13px; font-weight: 500; padding: 8px 14px; border-radius: 999px; }
   #crosshair { position: absolute; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; z-index: 4;
@@ -365,7 +393,8 @@
   #toast svg { width: 20px; height: 20px; color: #4ade80; }
   #toast.err svg { color: #f87171; }
   #toast.show { transform: translate(-50%, 0); opacity: 1; visibility: visible; }
-  body.walking #toast { bottom: 76px; }
+  body.has-scan #toast { bottom: calc(var(--gap) + 72px); }
+  body.walking #toast { bottom: calc(var(--gap) + 112px); }
 
   /* ---------- tablets: keep the walk instruction clear of the left column ---------- */
   @media (max-width: 1240px) and (min-width: 821px) {
@@ -401,9 +430,17 @@
     #walkSign .wi { width: 42px; height: 42px; }
     body.walking .rail { top: calc(var(--gap) + 80px); }
     body.walking .minimap { top: calc(var(--gap) + 80px); }
-    #walkHud { bottom: calc(var(--sheet-h) + 12px); }
+    #walkDock { left: var(--gap); right: var(--gap); bottom: calc(var(--sheet-h) + 12px); }
+    body[data-snap=full] #walkDock { display: none; }
+    body:not(.walking) .walk-cta { width: 100%; max-width: 420px; height: 52px; justify-content: center; padding: 0 20px; }
+    body:not(.walking) .walk-cta .wc-i { width: auto; height: auto; background: none; }
+    body:not(.walking) .walk-cta kbd { display: none; }
+    body.walking #walkDock { align-items: flex-end; }      /* the left 40% is the joystick zone */
+    body.walking .walk-cta kbd { display: none; }
+    body.walking #walkHud { align-self: center; }
     #toast { bottom: calc(var(--sheet-h) + 12px); }
-    body.walking #toast { bottom: calc(var(--sheet-h) + 60px); }
+    body.has-scan #toast { bottom: calc(var(--sheet-h) + 76px); }
+    body.walking #toast { bottom: calc(var(--sheet-h) + 112px); }
     #tape { width: calc(100vw - 24px); }
     .empty-card { padding: 22px; }
   }
@@ -423,7 +460,6 @@
   <div id="view"></div>
   <div id="lockHint" hidden>Click to look around</div>
   <div id="crosshair"></div>
-  <div id="walkHud" class="float" hidden></div>
   <div id="walkSign" class="float" hidden aria-live="polite"></div>
 
   <div id="side">
@@ -484,7 +520,6 @@
       <button class="tool" id="topView" data-tip="Top view" aria-label="Top view"><i data-icon="top"></i></button>
       <button class="tool" id="addPlace" data-tip="Add place" aria-label="Add place"><i data-icon="add"></i></button>
       <button class="tool" id="tourBtn" data-tip="Replay the filmed walk" aria-label="Tour" hidden><i data-icon="tour"></i></button>
-      <button class="tool" id="walkBtn" data-tip="Walk in first person" data-tip-on="Exit walk (Esc)" aria-label="Walk"><i data-icon="walk"></i></button>
     </div>
     <div class="group float">
       <button class="tool" id="menuBtn" data-tip="Settings and scans" aria-label="Settings and scans" aria-expanded="false" aria-controls="menu"><i data-icon="settings"></i></button>
@@ -547,6 +582,15 @@
     </section>
   </div>
   <input id="file" type="file" accept="video/*,.zip,.glb" hidden>
+
+  <!-- the main action: walk through the scan in first person; becomes "Exit walk" while walking -->
+  <div id="walkDock">
+    <div id="walkHud" class="float" hidden></div>
+    <button class="walk-cta" id="walkBtn" type="button" aria-keyshortcuts="F" aria-pressed="false" aria-label="Walk through in first person">
+      <span class="wc in"><span class="wc-i"><i data-icon="walk"></i></span><span>Walk through</span><kbd>F</kbd></span>
+      <span class="wc out"><i data-icon="exit"></i><span>Exit walk</span><kbd>Esc</kbd></span>
+    </button>
+  </div>
 
   <div class="minimap float" id="mmWrap" hidden><canvas id="minimap" title="Click to set your location"></canvas></div>
 
@@ -852,7 +896,7 @@ const walk = (() => {
     $('tourBtn').classList.remove('on');
     controls.enabled = true;
     $('walkHud').hidden = true; document.body.classList.remove('walking');
-    $('walkBtn').classList.remove('on'); $('walkSign').hidden = true; syncGo();
+    syncWalkBtn(); $('walkSign').hidden = true; syncGo();
     hud();
     controls.target.copy(camera.position).add(camera.getWorldDirection(new THREE.Vector3()).multiplyScalar(2));
   }
@@ -876,13 +920,29 @@ const walk = (() => {
     state.tour = tour && state.path.length > 1; state.tourAt = 0;
     $('tourBtn').classList.toggle('on', state.tour);
     $('walkHud').hidden = false; document.body.classList.add('walking');
-    $('walkBtn').classList.add('on'); syncGo();
+    syncWalkBtn(); syncGo();
     if (small()) setSnap('peek');
     hud();
   };
   return state;
 })();
-$('walkBtn').onclick = () => (walk.active ? walk.exit() : walk.enter());
+function syncWalkBtn() {
+  const b = $('walkBtn');
+  b.setAttribute('aria-pressed', walk.active);
+  b.setAttribute('aria-label', walk.active ? 'Exit walk mode (Esc)' : 'Walk through in first person (F)');
+  b.classList.remove('hint');
+}
+const toggleWalk = () => (walk.active ? walk.exit() : walk.enter());
+$('walkBtn').onclick = toggleWalk;
+// draw the eye to the main action once, the first time a scan opens (the reduced-motion rule turns it off)
+let walkHinted = false;
+function hintWalk() {
+  if (walkHinted || walk.active) return;
+  walkHinted = true;
+  const b = $('walkBtn');
+  b.classList.add('hint');
+  b.addEventListener('animationend', () => b.classList.remove('hint'), { once: true });
+}
 // a click into the view while walking takes focus off any panel control, so arrow keys and Space steer, not the control
 renderer.domElement.addEventListener('pointerdown', () => { if (walk.active && document.activeElement !== document.body) document.activeElement?.blur?.(); });
 $('tourBtn').onclick = () => { if (walk.active) walk.exit(); walk.enter(true); };
@@ -1019,6 +1079,7 @@ async function openScan(job) {
   $('empty').hidden = true;
   $('tools').hidden = false;
   document.body.classList.add('has-scan');
+  hintWalk();
   if (mesh) layers.mesh.add(mesh);
   $('L-mesh').disabled = !mesh;
   $('L-mesh').checked = !!mesh;
@@ -1668,6 +1729,8 @@ $('qClear').onclick = () => { q.value = ''; showResults(); q.focus(); };
 results.addEventListener('pointerdown', (e) => { const li = e.target.closest('li[data-i]'); if (li) { e.preventDefault(); choose(+li.dataset.i); } });
 addEventListener('keydown', (e) => {
   if (e.key === '/' && !e.target.closest?.('input, select, textarea')) { e.preventDefault(); walk.fp.unlock(); q.focus(); }
+  if (e.code === 'KeyF' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !e.target.closest?.('input, select, textarea')
+    && currentScan && !N.placing) { e.preventDefault(); toggleWalk(); }
   if (e.key === 'Escape' && N.placing) setPlacing(false);
   if (e.key === 'Escape' && !menu.hidden) closeMenu();
 });
