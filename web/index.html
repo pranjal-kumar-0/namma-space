@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%23f5c400'/%3E%3C/svg%3E">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1e2124">
 <title>Room3D</title>
@@ -173,6 +174,7 @@
     max-width: calc(100vw - 32px); visibility: hidden; }
   #toast.show { transform: translate(-50%, 0); visibility: visible; }
   #toast.err { box-shadow: inset 4px 0 0 var(--mark); }
+  body.walking #toast.show { transform: translate(-50%, -48px); }   /* clear of the walk hint bar */
 
   /* ---------- search ---------- */
   .search { position: relative; width: min(340px, 34vw); flex: none; }
@@ -189,9 +191,9 @@
   #results[hidden] { display: none; }
   #results li { display: grid; grid-template-columns: 22px 1fr auto; gap: 0 10px; align-items: center; padding: 8px 12px; cursor: pointer; }
   #results li.on, #results li:hover { background: #fff; box-shadow: inset 3px 0 0 var(--tape); }
-  #results li svg { width: 18px; height: 18px; }
-  #results .rn { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  #results .rc { grid-column: 2; font: 11px var(--mono); color: var(--steel); text-transform: uppercase; letter-spacing: .05em; }
+  #results li svg { width: 18px; height: 18px; grid-area: 1 / 1 / 3 / 2; }
+  #results .rn { grid-area: 1 / 2; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #results .rc { grid-area: 2 / 2; font: 11px var(--mono); color: var(--steel); text-transform: uppercase; letter-spacing: .05em; }
   #results .rd { grid-row: 1 / span 2; grid-column: 3; font: 12px var(--mono); color: var(--steel); }
   #results .none { display: block; color: var(--steel); cursor: default; box-shadow: none; background: none; }
 
@@ -256,7 +258,7 @@
 
   /* ---------- minimap ---------- */
   #minimap { position: absolute; right: 12px; bottom: 12px; z-index: 2; background: rgba(30,33,36,.86); border-radius: 4px;
-    box-shadow: 0 4px 14px rgba(0,0,0,.2); cursor: crosshair; border: 1px solid #111; }
+    box-shadow: 0 4px 14px rgba(0,0,0,.2); cursor: crosshair; border: 1px solid #111; width: var(--mm-w, 200px); height: auto; }
   #minimap[hidden] { display: none; }
 
   /* ---------- small screens: panel becomes a bottom sheet ---------- */
@@ -383,6 +385,7 @@
       <label class="check"><input type="checkbox" id="L-walls" checked> Walls</label>
       <label class="check"><input type="checkbox" id="L-floor" checked> Floor</label>
       <label class="check"><input type="checkbox" id="L-ceiling" checked> Ceiling</label>
+      <label class="check"><input type="checkbox" id="cutaway" checked> Cut away the top when orbiting</label>
       <label class="check"><input type="checkbox" id="L-objects"> Furniture boxes</label>
       <label class="check"><input type="checkbox" id="L-labels"> Furniture names</label>
       <label class="check"><input type="checkbox" id="L-cams"> Camera path</label>
@@ -422,9 +425,14 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 const view = $('view');
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+// Dollhouse cutaway: from outside, everything above ~2.3 m is clipped so scanned ceilings don't hide the floor
+// (and the route drawn on it). Walking puts the plane out of reach.
+const cutPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 1e5);
+renderer.clippingPlanes = [cutPlane];
 view.appendChild(renderer.domElement);
 const labelRenderer = new CSS2DRenderer();
-Object.assign(labelRenderer.domElement.style, { position: 'absolute', inset: '0', pointerEvents: 'none' });
+// own stacking context: CSS2DRenderer gives each label a z-index, which must not lift pins over the toolbar
+Object.assign(labelRenderer.domElement.style, { position: 'absolute', inset: '0', pointerEvents: 'none', zIndex: '1' });
 view.appendChild(labelRenderer.domElement);
 
 const scene = new THREE.Scene();
@@ -463,6 +471,7 @@ renderer.setAnimationLoop(() => {
   if (flight) flyStep();
   if (walk.active) walk.step(dt);
   else controls.update();
+  cutPlane.constant = walk.active || !$('cutaway').checked ? 1e5 : Math.min(2.3, walk.ceil - 0.4);
   navFrame(dt);
   marker.position.copy(controls.target);
   marker.visible = !walk.active && $('showTarget').checked && !!currentScan;
@@ -540,31 +549,38 @@ const walk = (() => {
   }
 
   // Auto-walk along a route polyline [[x, z], ...]: constant pace, the view eases toward a point ahead.
+  // Past the end the last leg is extended, so on arrival you keep looking ahead rather than at your feet.
   const along = (f, s) => {
     let i = 0; while (i < f.cum.length - 2 && f.cum[i + 1] < s) i++;
-    const t = Math.min(1, Math.max(0, (s - f.cum[i]) / ((f.cum[i + 1] - f.cum[i]) || 1)));
+    const t = Math.max(0, (s - f.cum[i]) / ((f.cum[i + 1] - f.cum[i]) || 1));
     const a = f.line[i], b = f.line[i + 1];
     return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
   };
-  const look = new THREE.Object3D();
+  const look = new THREE.Camera();            // a camera, so lookAt aims its -z (view direction) at the target
   function followStep(dt) {
     const f = state.follow;
     f.s = Math.min(f.total, f.s + GO_SPEED * dt);
-    const [x, z] = along(f, f.s), [lx, lz] = along(f, Math.min(f.total + 1, f.s + 1.2));
+    const [x, z] = along(f, f.s);
+    let [lx, lz] = along(f, f.s + 1.2), ly = EYE - 0.25;
+    if (f.target && f.total - f.s < 1.5) {          // the last stretch to an object: turn to face it, looking down a bit
+      [lx, lz] = [f.target[0], f.target[2]];
+      ly = EYE - 0.6 * Math.hypot(lx - x, lz - z);
+    }
     camera.position.set(x, EYE, z);
     if (Math.hypot(lx - x, lz - z) > 0.05) {
-      look.position.copy(camera.position); look.lookAt(lx, EYE - 0.25, lz);
+      look.position.copy(camera.position); look.lookAt(lx, ly, lz);
       camera.quaternion.slerp(look.quaternion, 1 - Math.exp(-4 * dt));
     }
-    if (f.total - f.s < 0.5) { state.follow = null; f.done?.(); }
+    if (f.total - f.s < 0.15) { state.follow = null; f.done?.(); }   // the route already stops short of objects
   }
-  state.go = (line, done) => {
+  // target: [x, y, z] of an object to face on arrival (optional)
+  state.go = (line, done, target = null) => {
     if (line.length < 2) return;
     if (!state.active) state.enter();
     stopAuto();
     const cum = [0];
     for (let i = 1; i < line.length; i++) cum.push(cum[i - 1] + Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]));
-    state.follow = { line, cum, total: cum[cum.length - 1], s: 0, done };
+    state.follow = { line, cum, total: cum[cum.length - 1], s: 0, done, target };
     camera.position.set(line[0][0], EYE, line[0][1]);
     const [lx, lz] = along(state.follow, 1);
     camera.lookAt(lx, EYE - 0.25, lz);
@@ -928,7 +944,7 @@ $('cuts').addEventListener('click', (e) => {
 // N.start is where routes begin ("You" on the floor) unless you are walking; N.field is the walking distance
 // from there to every cell, for the distances shown next to places and for "nearest ...".
 const N = { grid: null, pois: [], pins: [], search: () => [], start: null, field: null, dest: null, route: null,
-  sel: null, placing: false, arrived: false, lastReroute: 0, mapBase: null, mapDirty: true };
+  sel: null, placing: false, arrived: false, lastReroute: 0, mapBase: null, mapDirty: true, fieldAt: null, fieldFrom: '' };
 const routeG = new THREE.Group();
 scene.add(routeG);
 const youMark = (() => {
@@ -991,7 +1007,7 @@ function clearRouteGraphics() {
 function resetNav() {
   clearRouteGraphics();
   Object.assign(N, { grid: null, pois: [], pins: [], search: () => [], start: null, field: null, dest: null, route: null,
-    sel: null, arrived: false, mapBase: null });
+    sel: null, arrived: false, mapBase: null, fieldAt: null, fieldFrom: '' });
   setPlacing(false);
   youMark.visible = false;
   walk.spawn = null;
@@ -1008,13 +1024,38 @@ async function loadNav(id, token, fx, fz) {
   N.grid = navj && navj.walkable ? nav.loadGrid(navj) : null;
   walk.grid = N.grid;
   if (N.grid) {
-    buildWalkable(N.grid);
-    $('readout').textContent += ` · ${Math.round(navj.walkable * navj.cell ** 2)} m² walkable`;
-    const k = nav.snap(N.grid, fx, fz);
-    setStart(nav.centre(N.grid, k), 'Start point', false);
+    // start on the walkable cell nearest the floor centre (the grid keeps only its largest component)
+    let k = nav.snap(N.grid, fx, fz);
+    if (k < 0) k = nav.snap(N.grid, fx, fz, Math.max(N.grid.w, N.grid.h));
+    if (k < 0) {
+      N.grid = walk.grid = null;
+      toast('The walkable map for this scan is empty, so navigation is off.', true);
+    } else {
+      buildWalkable(N.grid);
+      $('readout').textContent += ` · ${Math.round(navj.walkable * navj.cell ** 2)} m² walkable`;
+      setStart(nav.centre(N.grid, k), 'Start point', false);
+    }
   }
   setPois(pois);
   $('minimap').hidden = !N.grid || !$('showMap').checked;
+  deepLink();
+}
+
+// Shareable searches: ?q=<query> runs the search and opens the best match, &go=1 also draws the route to it,
+// &from=<query> starts the route at the best match for that instead of the default start point.
+let deepDone = false;
+function deepLink() {
+  const p = new URLSearchParams(location.search), text = p.get('q'), from = p.get('from');
+  if (deepDone || !text) return;
+  deepDone = true;
+  const start = from && N.search(from)[0];
+  if (start) setStart(poiXZ(start.poi), start.poi.name, false);
+  q.value = text;
+  showResults();
+  const h = hits[0];
+  if (!h) return;
+  choose(0);
+  if (p.get('go') === '1' && N.grid) navigateTo(h.poi);
 }
 
 function setPois(pois) {
@@ -1030,9 +1071,10 @@ function setPois(pois) {
 }
 
 const poiXZ = (p) => [p.pos[0], p.pos[2]];
+const OBJECT_GAP = 0.8;     // routes to an object stop this far from its centre: about half a metre in front of it
 function distTo(p) {
   if (!N.grid || !N.field) return Infinity;
-  const k = nav.snap(N.grid, ...poiXZ(p), 20);
+  const k = nav.snap(N.grid, ...poiXZ(p));     // same snap radius as nav.route
   return k < 0 ? Infinity : N.field[k];
 }
 const distLabel = (p) => { const d = distTo(p); return Number.isFinite(d) ? nav.fmtDist(d) : ''; };
@@ -1042,7 +1084,7 @@ function setStart(xz, label = 'Start point', reroute = true) {
   const k = nav.snap(N.grid, ...xz);
   if (k < 0) return toast('There is no walkable floor near there.', true);
   N.start = { xz: nav.centre(N.grid, k), label };
-  N.field = nav.distanceField(N.grid, k);
+  N.field = nav.distanceField(N.grid, k); N.fieldAt = N.start.xz; N.fieldFrom = label;
   youMark.position.set(N.start.xz[0], 0.025, N.start.xz[1]);
   youMark.visible = true;
   walk.spawn = N.start.xz;
@@ -1057,7 +1099,7 @@ function navigateTo(poi, focus = true) {
   if (!N.grid) return toast('This scan has no walkable map yet. Rebuild it with python -m roomkit.nav.', true);
   const from = walk.active ? [camera.position.x, camera.position.z] : N.start?.xz;
   if (!from) return;
-  const r = nav.route(N.grid, from, poiXZ(poi), { gap: poi.object ? 0.4 : 0, name: poi.name });
+  const r = nav.route(N.grid, from, poiXZ(poi), { gap: poi.object ? OBJECT_GAP : 0, name: poi.name });
   N.dest = poi; N.arrived = false;
   clearRouteGraphics();
   N.route = r;
@@ -1132,12 +1174,12 @@ $('toSel').onchange = () => {
 $('clearRoute').onclick = clearRoute;
 $('goBtn').onclick = () => {
   if (!N.route) return;
-  const name = N.dest?.name;
+  const name = N.dest?.name, target = N.dest?.object ? N.dest.pos : null;
   if (!walk.active) {
-    walk.go(N.route.line, () => arrive(name));
+    walk.go(N.route.line, () => arrive(name), target);
   } else {
     navigateTo(N.dest, false);              // from where you stand now
-    if (N.route) walk.go(N.route.line, () => arrive(name));
+    if (N.route) walk.go(N.route.line, () => arrive(name), target);
   }
   $('card').hidden = true;
 };
@@ -1174,18 +1216,20 @@ function flyToRoute(r) {
   const xs = r.line.map((p) => p[0]), zs = r.line.map((p) => p[1]);
   const c = new THREE.Vector3((Math.min(...xs) + Math.max(...xs)) / 2, 0, (Math.min(...zs) + Math.max(...zs)) / 2);
   const span = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...zs) - Math.min(...zs), 3);
-  fly(c, span * 1.05 + 2, new THREE.Vector3(0.25, 1, 0.55));
+  fly(c, span * 1.05 + 2, new THREE.Vector3(0.15, 1, 0.4));
 }
 
 // ---------------------------------------------------------------- place card
 function openCard(poi, focus) {
   N.sel = poi;
   N.pins.forEach((p) => p.element.classList.toggle('sel', p.userData.poi.id === poi.id));
-  const d = distTo(poi), saved = !poi.auto;
+  // the card quotes the real route (string-pulled), the list uses the quicker grid distance field
+  const r = N.grid && N.fieldAt ? nav.route(N.grid, N.fieldAt, poiXZ(poi), { gap: poi.object ? OBJECT_GAP : 0 }) : null;
+  const d = r ? r.length : Infinity, saved = !poi.auto;
   $('card').innerHTML = `<button class="x" aria-label="Close">×</button>
     <h2>${catIcon(poi.category)}<span>${esc(poi.name)}</span></h2>
     <div class="meta">${esc(catLabel(poi.category))}${poi.aliases?.length ? ' · ' + esc(poi.aliases.slice(0, 3).join(', ')) : ''}<br>
-      ${Number.isFinite(d) ? `<b>${nav.fmtDist(d)}</b> walk from ${esc(N.start?.label || 'start')} · ${nav.fmtEta(d / 1.2)}` : (N.grid ? 'No walkable path from the start point' : 'No walkable map for this scan')}</div>
+      ${Number.isFinite(d) ? `<b>${nav.fmtDist(d)}</b> walk from ${esc(N.fieldFrom || 'start')} · ${nav.fmtEta(d / 1.2)}` : (N.grid ? 'No walkable path from the start point' : 'No walkable map for this scan')}</div>
     <div class="btns"><button class="btn primary" data-a="go" ${N.grid ? '' : 'disabled'}>Navigate</button>
       <button class="btn" data-a="from" ${N.grid ? '' : 'disabled'}>Start here</button>
       <button class="btn quiet" data-a="edit">Edit</button>${saved ? '<button class="btn quiet" data-a="del">Delete</button>' : ''}</div>`;
@@ -1352,7 +1396,7 @@ function buildWalkable(g) {
   N.mapBase = c;
   const mm = $('minimap'), s = Math.min(200 / g.w, 200 / g.h);
   mm.width = Math.round(g.w * s * devicePixelRatio); mm.height = Math.round(g.h * s * devicePixelRatio);
-  mm.style.width = Math.round(g.w * s) + 'px';
+  mm.style.setProperty('--mm-w', Math.round(g.w * s) + 'px');
   N.mapDirty = true;
 }
 let mapT = 0;
@@ -1395,6 +1439,19 @@ $('minimap').addEventListener('click', (e) => {
 $('showMap').addEventListener('change', () => ($('minimap').hidden = !N.grid || !$('showMap').checked));
 
 // ---------------------------------------------------------------- per frame
+// Distances in the list, search and card are walking distances from the start point, or from you while walking.
+// The field is recomputed after every metre moved (one Dijkstra over the grid, a few ms).
+function trackField() {
+  const here = walk.active ? [camera.position.x, camera.position.z] : N.start.xz;
+  const from = walk.active ? 'you' : N.start.label;
+  if (from === N.fieldFrom && Math.hypot(here[0] - N.fieldAt[0], here[1] - N.fieldAt[1]) < 1) return;
+  const k = nav.snap(N.grid, ...here);
+  if (k < 0) return;
+  N.field = nav.distanceField(N.grid, k); N.fieldAt = here; N.fieldFrom = from;
+  renderPlaces();
+  if (!results.hidden) showResults();
+  if (N.sel?.id && !$('card').hidden && !$('poiForm')) openCard(N.sel, false);
+}
 const fadeFrom = new THREE.Vector3();
 function navFrame(dt) {
   chevronTex.offset.x -= dt * 1.4;
@@ -1412,6 +1469,7 @@ function navFrame(dt) {
       navigateTo(N.dest, false);
     }
   }
+  if (N.grid && N.start) trackField();
   if ((mapT += dt) > 0.1 || N.mapDirty) { mapT = 0; N.mapDirty = false; drawMap(); }
 }
 
