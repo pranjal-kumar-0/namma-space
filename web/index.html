@@ -180,6 +180,9 @@
   .sum-s { color: var(--text-2); font-size: 13px; margin-top: 2px; }
   .route-acts { display: flex; gap: 8px; padding: 0 16px 8px; }
   .route-acts .primary { flex: 1; }
+  .route-acts .btn:not(.primary) { padding: 0 14px; }
+  body.walking #previewBtn { display: none; }
+  body.previewing #previewBtn { color: var(--accent); border-color: rgba(37, 99, 235, .45); background: var(--accent-soft); }
   #steps { list-style: none; margin: 4px 0 0; padding: 4px 8px 0; border-top: 1px solid var(--border); }
   #steps:empty { display: none; }
   #steps li { display: flex; align-items: center; gap: 12px; padding: 8px; border-radius: var(--r); cursor: pointer;
@@ -561,6 +564,7 @@
           <div id="routeSum" aria-live="polite"></div>
           <div class="route-acts">
             <button class="btn primary lg" id="goBtn" disabled><i data-icon="go"></i><span>Start</span></button>
+            <button class="btn lg" id="previewBtn" disabled title="Fly along the route"><i data-icon="preview"></i>Preview</button>
             <button class="btn lg" id="clearRoute" disabled><i data-icon="exit"></i>Exit</button>
           </div>
           <ol id="steps"></ol>
@@ -778,7 +782,8 @@ function clearPins() {
 const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
   const dt = clock.getDelta();
-  if (flight) flyStep();
+  if (preview) previewStep(dt);
+  else if (flight) flyStep();
   if (walk.active) walk.step(dt);
   else controls.update();
   cutPlane.constant = walk.active || !$('cutaway').checked ? 1e5 : Math.min(2.3, walk.ceil - 0.4);
@@ -1000,6 +1005,7 @@ const walk = (() => {
       camera.lookAt(t.x, EYE, t.z - 1);
     }
     document.activeElement?.blur?.();         // so Space does not press the button you just clicked
+    stopPreview(false); flight = null;
     fp.reset(); fp.eye = fp.y = EYE;
     state.active = fp.active = true; controls.enabled = false;
     state.tour = tour && state.path.length > 1; state.tourAt = 0;
@@ -1385,6 +1391,7 @@ function ribbon(pts, width = 0.3, y = 0.02, mat = routeMat, order = 5) {
   g.setIndex(idx);
   const m = new THREE.Mesh(g, mat);
   m.renderOrder = order;
+  m.userData.cum = pts.map((p, i) => (i ? Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) : 0)).map(((acc) => (v) => (acc += v))(0));
   return m;
 }
 
@@ -1533,6 +1540,7 @@ function navigateTo(poi, focus = true) {
   const from = walk.active ? [camera.position.x, camera.position.z] : N.start?.xz;
   if (!from) return;
   const r = nav.route(N.grid, from, goalOf(poi, from), { gap: poi.object ? OBJECT_GAP : 0, name: poi.name });
+  stopPreview(false);
   N.dest = poi; N.arrived = false;
   clearRouteGraphics();
   N.route = r;
@@ -1546,6 +1554,7 @@ function navigateTo(poi, focus = true) {
   if (focus && !walk.active) flyToRoute(r);
 }
 function clearRoute() {
+  stopPreview(false);
   clearRouteGraphics();
   N.route = null; N.dest = null;
   if (walk.follow) walk.follow = null;
@@ -1573,7 +1582,10 @@ const TURN = {
 };
 const VERB = { start: 'Head straight', left: 'Turn left', right: 'Turn right', 'slight left': 'Bear left', 'slight right': 'Bear right' };
 const fromLabel = () => (walk.active ? 'where you are' : N.start?.label || YOU);
-function syncGo() { $('goBtn').lastChild.textContent = walk.active && N.route ? 'Reroute from here' : 'Start'; }
+function syncGo() {
+  $('goBtn').lastChild.textContent = walk.active && N.route ? 'Reroute from here' : 'Start';
+  $('previewBtn').disabled = !N.route || walk.active;
+}
 let activeStep = -1;
 function renderRoute() {
   const sel = (id, opts, value) => { $(id).innerHTML = opts; $(id).value = value; };
@@ -1587,6 +1599,7 @@ function renderRoute() {
   $('routeSum').innerHTML = r ? `<div class="sum-d"><b class="num">${nav.fmtDist(r.length)}</b><span class="num">${nav.fmtEta(r.eta)} walk</span></div>
     <div class="sum-s">Shortest walkable route, ${turns ? `${turns} turn${turns > 1 ? 's' : ''}` : 'no turns'}</div>` : '';
   $('goBtn').disabled = !r; $('clearRoute').disabled = false;
+  $('previewBtn').disabled = !r || walk.active;
   syncGo();
   $('steps').innerHTML = r ? r.steps.map((s, i) => {
     const leg = i < r.steps.length - 1 ? r.steps[i + 1].at - s.at : 0;
@@ -1700,6 +1713,75 @@ function flyToRoute(r) {
   const c = new THREE.Vector3((Math.min(...xs) + Math.max(...xs)) / 2, 0, (Math.min(...zs) + Math.max(...zs)) / 2);
   const span = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...zs) - Math.min(...zs), 3);
   fly(c, Math.max(MIN_FRAME, span * 1.05 + 2) * frameFactor(), new THREE.Vector3(0.15, 1, 0.4));
+}
+
+// ---------------------------------------------------------------- route preview: a short chase-cam flight
+// The camera follows the route from above and behind, looking ahead along it, while the ribbon unrolls just in
+// front of it; it ends framed on the destination. Any key, click or wheel skips to that end. With reduced motion
+// it just frames the whole route.
+let preview = null;
+const easeInOut = (t) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
+function routeAt(pv, s) {
+  const { pts, cum } = pv;
+  let i = 0; while (i < cum.length - 2 && cum[i + 1] < s) i++;
+  const t = Math.max(0, Math.min(1, (s - cum[i]) / ((cum[i + 1] - cum[i]) || 1)));
+  return [pts[i][0] + (pts[i + 1][0] - pts[i][0]) * t, pts[i][1] + (pts[i + 1][1] - pts[i][1]) * t];
+}
+function revealRoute(s) {
+  for (const m of routeG.children) {
+    const cum = m.userData.cum;
+    if (!cum) continue;
+    let i = 0; while (i < cum.length - 1 && cum[i + 1] <= s) i++;
+    m.geometry.setDrawRange(0, s >= cum[cum.length - 1] ? Infinity : 6 * i);
+  }
+  goalRings.forEach((g) => (g.visible = !preview || s >= preview.total - 0.05));
+}
+function startPreview() {
+  const r = N.route;
+  if (!r || walk.active) return;
+  flight = null;
+  if (RM.matches) return flyToRoute(r);
+  const pts = r.display.length > 1 ? r.display : [r.line[0], r.line[r.line.length - 1]], cum = [0];
+  for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+  const total = cum[cum.length - 1];
+  const a = pts[0], b = routeAt({ pts, cum }, Math.min(total, 1));
+  preview = { t0: performance.now(), dur: THREE.MathUtils.clamp(2000 + total * 120, 2400, 3000), pts, cum, total,
+    dir: new THREE.Vector2(b[0] - a[0], b[1] - a[1]).normalize() };
+  document.body.classList.add('previewing');
+  $('previewBtn').setAttribute('aria-pressed', 'true');
+  revealRoute(0);
+}
+const CHASE_BACK = 3.2, CHASE_UP = 3.4, LOOK_AHEAD = 2.2, UNROLL = 2.4;
+function previewStep(dt) {
+  const pv = preview, t = Math.min(1, (performance.now() - pv.t0) / pv.dur), s = easeInOut(t) * pv.total;
+  const at = routeAt(pv, s), ahead = routeAt(pv, Math.min(pv.total, s + LOOK_AHEAD));
+  const want = new THREE.Vector2(ahead[0] - at[0], ahead[1] - at[1]);
+  if (want.lengthSq() > 1e-4) pv.dir.lerp(want.normalize(), 1 - Math.exp(-3 * dt)).normalize();   // smooth through corners
+  const tgt = new THREE.Vector3(ahead[0], 0.2, ahead[1]), far = camera.aspect < 1 ? 1.5 : 1;   // portrait: a narrower view
+  const pos = new THREE.Vector3(at[0] - pv.dir.x * CHASE_BACK * far, CHASE_UP * far, at[1] - pv.dir.y * CHASE_BACK * far);
+  const k = 1 - Math.exp(-(t < 0.15 ? 5 : 9) * dt);      // a softer catch-up from wherever the camera was
+  camera.position.lerp(pos, k);
+  controls.target.lerp(tgt, k);
+  revealRoute(s + UNROLL);
+  if (t >= 1) stopPreview(true);
+}
+// end: show the whole ribbon and (unless the route is gone) settle framed on the destination
+function stopPreview(frame = true) {
+  if (!preview) return;
+  const pv = preview;
+  preview = null;
+  document.body.classList.remove('previewing');
+  $('previewBtn').setAttribute('aria-pressed', 'false');
+  revealRoute(Infinity);
+  if (frame && N.route) {
+    const end = pv.pts[pv.pts.length - 1], d = new THREE.Vector3(-pv.dir.x, 1.1, -pv.dir.y);
+    fly(new THREE.Vector3(end[0], 0, end[1]), 7 * frameFactor(), d);
+  }
+}
+$('previewBtn').onclick = () => (preview ? stopPreview(true) : startPreview());
+// any key, click or wheel skips the flight (the Preview button's own click is ignored: it starts it)
+for (const ev of ['keydown', 'pointerdown', 'wheel']) {
+  addEventListener(ev, (e) => { if (preview && !e.target.closest?.('#previewBtn')) stopPreview(true); }, { capture: true, passive: true });
 }
 
 // ---------------------------------------------------------------- place sheet
@@ -1860,7 +1942,7 @@ function setHoverZone(z) {
 renderer.domElement.addEventListener('pointermove', (e) => {
   if (e.pointerType !== 'mouse' || e.buttons) return;
   if (D.on) return drawMove(e.clientX, e.clientY);
-  setHoverZone(walk.active || N.placing ? null : zoneAt(e.clientX, e.clientY));
+  setHoverZone(walk.active || N.placing || preview ? null : zoneAt(e.clientX, e.clientY));
 });
 renderer.domElement.addEventListener('pointerleave', () => { setHoverZone(null); if (D.on) drawMove(null); });
 
@@ -1949,6 +2031,7 @@ function syncDrawBar() {
 function startDrawing(redraw = null) {
   if (!currentScan) return;
   if (walk.active) walk.exit();
+  stopPreview(false);
   setPlacing(false);
   Object.assign(D, { on: true, pts: [], cursor: null, redraw, pending: null });
   document.body.classList.add('drawing');
@@ -2048,7 +2131,7 @@ results.addEventListener('pointerdown', (e) => { const li = e.target.closest('li
 addEventListener('keydown', (e) => {
   if (e.key === '/' && !e.target.closest?.('input, select, textarea')) { e.preventDefault(); walk.fp.unlock(); q.focus(); }
   if (e.code === 'KeyF' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !e.target.closest?.('input, select, textarea')
-    && currentScan && !N.placing && !D.on) { e.preventDefault(); toggleWalk(); }
+    && currentScan && !N.placing && !D.on) { e.preventDefault(); stopPreview(false); toggleWalk(); }
   if (e.key === 'Escape' && N.placing) setPlacing(false);
   if (e.key === 'Escape' && !menu.hidden) closeMenu();
 });
