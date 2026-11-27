@@ -51,9 +51,18 @@ A typical 30–60 s clip takes a few minutes on a multi-core CPU.
 Open a scan from the list. Toggle layers (points, walls, floor, ceiling, furniture, labels, camera
 path), and press **Walk** to drop into first-person free-roam:
 
-- `W A S D` / arrow keys to move, **drag the mouse** to look around
-- `Space` / `Ctrl` to change height, `Esc` to exit
-- walls and furniture block you, but you can step out of the room through doorways and gaps
+- **click the view** to capture the mouse (pointer lock, like a browser game): moving the mouse looks
+  around with no button held and a crosshair appears. `Esc` frees the mouse, a second `Esc` (or **Walk**)
+  leaves walk mode. Until you click, dragging turns the view
+- `W A S D` / arrow keys to move, with momentum (you speed up and coast to a stop), `Shift` to run
+- `R` toggles auto-walk forward, so you don't have to hold `W`; `W`, `S` or `R` stops it, `A` / `D` still strafe
+- **click to walk there**: a ring marks the floor spot under the crosshair, and clicking walks you to it
+  along a route around furniture. Any movement key takes over again
+- `Space` / `E` up, `Ctrl` / `Q` down; `/` frees the mouse and jumps to search
+- on a phone or tablet: drag with the left thumb for a joystick, drag on the right to look, tap the floor to walk there
+- walls and furniture block you (you slide along them), but you can step out of the room through doorways and gaps
+- **View → Head bob and run zoom** turns off the gentle head bob and the field-of-view kick when running
+  (off by default with reduced motion)
 
 For video scans, **Tour** replays the path the camera took while filming. On first load the viewer opens
 the demo scan `default_model`, a Polycam LiDAR mesh imported from `tests/data/31_10_2026.glb`
@@ -114,9 +123,9 @@ result flies the camera there and opens its card. Searches can be shared as link
 
 **Navigate and Go.** **Navigate** draws the route on the floor with the distance, walking time and
 turn-by-turn steps in the Navigate tab. Routes to an object stop about half a metre in front of it.
-**Go** walks you along it in first person. Walk off the path with `W A S D` and the route is
-recalculated from where you stand. Click the minimap to move the start point. The **Walkable area**
-toggle in the View tab shows the grid the routes are planned on.
+**Go** walks you along it in first person, and you can look around while it walks. Walk off the path
+with `W A S D` and the route is recalculated from where you stand. Click the minimap to move the start
+point. The **Walkable area** toggle in the View tab shows the grid the routes are planned on.
 
 **How it works.** `roomkit/nav.py` rasterises the scan at 5 cm: floor cells from points near floor height,
 obstacles from anything between 0.15 m and 1.9 m, and detected walls drawn in solid except where they
