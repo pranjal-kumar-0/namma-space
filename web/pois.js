@@ -45,11 +45,13 @@ const variants = (q) => {
 };
 
 // Returns search(query, distanceOf) -> [{poi, score, dist}]. "nearest <thing>" ranks matches by walking distance.
+// The typed query is matched fuzzily (typos); synonym substitutions only count when they match almost exactly,
+// otherwise short ones like "loo" fuzzy-match half the list. Matches far worse than the best one are dropped.
+const MARGIN = 0.25;
 export function makeSearch(pois) {
-  const fuse = new Fuse(pois.map((p) => ({ ...p, catName: catLabel(p.category) })), {
-    keys: [{ name: 'name', weight: 2 }, 'aliases', 'category', 'catName'],
-    threshold: 0.35, includeScore: true, ignoreLocation: true,
-  });
+  const docs = pois.map((p) => ({ ...p, catName: catLabel(p.category) }));
+  const opts = { keys: [{ name: 'name', weight: 2 }, 'aliases', 'category', 'catName'], includeScore: true, ignoreLocation: true };
+  const fuzzy = new Fuse(docs, { ...opts, threshold: 0.35 }), strict = new Fuse(docs, { ...opts, threshold: 0.1 });
   return (query, distanceOf = () => Infinity) => {
     let q = query.trim().toLowerCase();
     const nearest = /^(nearest|closest|near|nearby)\s+/.test(q);
@@ -57,12 +59,13 @@ export function makeSearch(pois) {
     if (!q) return [];
     const best = new Map();
     for (const v of variants(q)) {
-      for (const r of fuse.search(v)) {
+      for (const r of (v === q ? fuzzy : strict).search(v)) {
         const id = r.item.id;
         if (!best.has(id) || r.score < best.get(id).score) best.set(id, { poi: pois.find((p) => p.id === id), score: r.score });
       }
     }
-    const res = [...best.values()];
+    const top = Math.min(...[...best.values()].map((r) => r.score));
+    const res = [...best.values()].filter((r) => r.score <= top + MARGIN);
     res.forEach((r) => (r.dist = distanceOf(r.poi)));
     res.sort(nearest ? (a, b) => a.dist - b.dist || a.score - b.score : (a, b) => a.score - b.score || a.dist - b.dist);
     return res.slice(0, 8);
