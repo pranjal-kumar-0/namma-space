@@ -174,6 +174,91 @@
   #toast.show { transform: translate(-50%, 0); visibility: visible; }
   #toast.err { box-shadow: inset 4px 0 0 var(--mark); }
 
+  /* ---------- search ---------- */
+  .search { position: relative; width: min(340px, 34vw); flex: none; }
+  .search svg { position: absolute; left: 10px; top: 9px; width: 16px; height: 16px; color: #9aa0a6; pointer-events: none; }
+  .search input { width: 100%; height: 34px; border: 1px solid #454a50; border-radius: 3px; background: var(--graphite-2);
+    color: #fff; font: 14px var(--body); padding: 0 34px 0 32px; }
+  .search input::placeholder { color: #8b9197; }
+  .search input:focus { outline: none; border-color: var(--tape); background: #33373c; }
+  .search kbd { position: absolute; right: 8px; top: 8px; font: 11px var(--mono); color: #9aa0a6; border: 1px solid #555b61;
+    border-radius: 3px; padding: 0 5px; pointer-events: none; }
+  .search input:focus ~ kbd { display: none; }
+  #results { position: absolute; top: 40px; left: 0; right: 0; margin: 0; padding: 4px 0; list-style: none; background: var(--sheet);
+    color: var(--graphite); border: 1px solid var(--graphite); border-radius: 3px; box-shadow: 0 10px 28px rgba(0,0,0,.28); z-index: 30; }
+  #results[hidden] { display: none; }
+  #results li { display: grid; grid-template-columns: 22px 1fr auto; gap: 0 10px; align-items: center; padding: 8px 12px; cursor: pointer; }
+  #results li.on, #results li:hover { background: #fff; box-shadow: inset 3px 0 0 var(--tape); }
+  #results li svg { width: 18px; height: 18px; }
+  #results .rn { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #results .rc { grid-column: 2; font: 11px var(--mono); color: var(--steel); text-transform: uppercase; letter-spacing: .05em; }
+  #results .rd { grid-row: 1 / span 2; grid-column: 3; font: 12px var(--mono); color: var(--steel); }
+  #results .none { display: block; color: var(--steel); cursor: default; box-shadow: none; background: none; }
+
+  /* ---------- places: pins + card ---------- */
+  .pin { pointer-events: auto; display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 8px 0 4px;
+    background: var(--graphite); color: #fff; border: 0; border-radius: 13px; font: 500 12px/1 var(--body); cursor: pointer;
+    white-space: nowrap; box-shadow: 0 2px 6px rgba(0,0,0,.3); transition: opacity .2s, transform .15s; position: relative; }
+  .pin::after { content: ''; position: absolute; left: 12px; bottom: -5px; border: 5px solid transparent; border-bottom: 0;
+    border-top-color: var(--graphite); }
+  .pin svg { width: 18px; height: 18px; padding: 2px; border-radius: 50%; background: var(--tape); color: var(--graphite); }
+  .pin[data-cat=door] svg { background: #fff; }
+  .pin:hover, .pin.sel { transform: scale(1.08); z-index: 2; }
+  .pin.sel { background: var(--mark); }
+  .pin.sel::after { border-top-color: var(--mark); }
+  .pin.far span { display: none; }
+  body.placing #view { cursor: crosshair; }
+  #card { position: absolute; top: 12px; left: 12px; width: 280px; z-index: 5; background: var(--sheet); border: 1px solid var(--graphite);
+    border-radius: 3px; box-shadow: 0 8px 24px rgba(0,0,0,.2); padding: 14px 16px 14px; }
+  #card[hidden] { display: none; }
+  #card .x { position: absolute; top: 6px; right: 6px; width: 28px; height: 28px; border: 0; background: none; cursor: pointer;
+    font-size: 18px; color: var(--steel); }
+  #card h2 { font: 800 19px/1.15 var(--display); font-stretch: 110%; margin: 0 28px 4px 0; display: flex; gap: 8px; align-items: center; }
+  #card h2 svg { width: 22px; height: 22px; flex: none; padding: 3px; border-radius: 50%; background: var(--tape); }
+  #card .meta { font: 12px var(--mono); color: var(--steel); margin-bottom: 12px; }
+  #card .meta b { color: var(--graphite); font-weight: 500; }
+  .btns { display: flex; gap: 6px; flex-wrap: wrap; }
+  .btn { height: 32px; padding: 0 12px; border: 1px solid var(--graphite); background: none; border-radius: 3px; cursor: pointer;
+    font-size: 13px; font-weight: 600; }
+  .btn:hover { background: var(--graphite); color: #fff; }
+  .btn.primary { background: var(--tape); border-color: var(--tape); color: var(--graphite); }
+  .btn.primary:hover { background: #ffd31a; color: var(--graphite); }
+  .btn.quiet { border-color: var(--rule); color: var(--steel); }
+  .btn[disabled] { opacity: .45; pointer-events: none; }
+  .form { display: grid; gap: 8px; margin-bottom: 12px; }
+  .form label { display: grid; gap: 3px; font: 500 11px var(--mono); text-transform: uppercase; letter-spacing: .05em; color: var(--steel); }
+  .form input, .form select, .route select { font: 14px var(--body); height: 32px; border: 1px solid var(--rule); border-radius: 3px;
+    padding: 0 8px; background: #fff; color: var(--graphite); text-transform: none; letter-spacing: 0; min-width: 0; }
+
+  /* ---------- navigate pane ---------- */
+  .route { padding: 14px 18px 6px; display: grid; gap: 8px; }
+  .route label { display: grid; grid-template-columns: 44px 1fr; align-items: center; gap: 8px; font: 500 11px var(--mono);
+    text-transform: uppercase; letter-spacing: .06em; color: var(--steel); }
+  .sum { display: flex; align-items: baseline; gap: 10px; padding: 6px 0 2px; min-height: 34px; }
+  .sum b { font: 800 26px/1 var(--display); font-stretch: 112%; }
+  .sum span { font: 13px var(--mono); color: var(--steel); }
+  #steps { list-style: none; margin: 6px 0 0; padding: 0; counter-reset: s; }
+  #steps li { display: grid; grid-template-columns: 26px 1fr auto; gap: 8px; align-items: center; padding: 8px 18px 8px 14px;
+    border-top: 1px solid #e3e5e2; font-size: 14px; cursor: pointer; border-left: 4px solid transparent; }
+  #steps li svg { width: 20px; height: 20px; color: var(--steel); }
+  #steps li .at { font: 12px var(--mono); color: var(--steel); }
+  #steps li.on { background: #fff; border-left-color: var(--tape); font-weight: 600; }
+  #steps li.on svg { color: var(--graphite); }
+  #steps li.done { color: var(--steel); }
+  .places-head { display: flex; justify-content: space-between; align-items: center; padding: 18px 18px 6px; }
+  .places-head legend { margin: 0; }
+  .place { display: grid; grid-template-columns: 22px 1fr auto; gap: 0 10px; align-items: center; width: 100%; padding: 9px 18px;
+    border: 0; border-bottom: 1px solid #e3e5e2; background: none; text-align: left; cursor: pointer; }
+  .place:hover { background: #fff; }
+  .place svg { width: 18px; height: 18px; }
+  .place .pn { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .place .pd { font: 12px var(--mono); color: var(--steel); }
+
+  /* ---------- minimap ---------- */
+  #minimap { position: absolute; right: 12px; bottom: 12px; z-index: 2; background: rgba(30,33,36,.86); border-radius: 4px;
+    box-shadow: 0 4px 14px rgba(0,0,0,.2); cursor: crosshair; border: 1px solid #111; }
+  #minimap[hidden] { display: none; }
+
   /* ---------- small screens: panel becomes a bottom sheet ---------- */
   @media (max-width: 820px) {
     :root { --bar: 48px; }
@@ -191,6 +276,10 @@
     .tabs button { padding: 16px 6px 12px; }
     .tools { top: 10px; right: 10px; }
     .readout { bottom: 8px; right: 12px; }
+    .search { width: auto; flex: 1; }
+    .search kbd { display: none; }
+    #minimap { width: 120px; }
+    #card { left: 8px; right: 8px; width: auto; top: 8px; }
   }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
@@ -205,6 +294,13 @@
 <header>
   <div class="mark">Room<b>3D</b></div>
   <div class="current" id="current"></div>
+  <div class="search" role="search">
+    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3.5 3.5"/></svg>
+    <input id="q" type="search" placeholder="Search places, e.g. nearest door" autocomplete="off" spellcheck="false"
+      role="combobox" aria-expanded="false" aria-controls="results" aria-label="Search places">
+    <kbd>/</kbd>
+    <ul id="results" role="listbox" hidden></ul>
+  </div>
   <label class="upload-btn" for="file">
     <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M8 11V2M4 5.5 8 2l4 3.5M2 11v3h12v-3"/></svg>
     <span>Upload<span class="long"> video</span></span>
@@ -222,6 +318,7 @@
   <div class="tools" id="tools" hidden>
     <button id="resetView" title="Back to the starting view">Reset</button>
     <button id="topView" title="Look straight down at the floor plan">Top</button>
+    <button id="addPlace" title="Click the model to mark a named place">+ Place</button>
     <button id="tourBtn" title="Replay the walk path the camera took while filming" hidden>Tour</button>
     <button id="walkBtn" class="shiny" title="Walk through the room in first person">
       <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="8" cy="3" r="1.6"/><path d="M8 5v4m0 0-2.5 4M8 9l2.5 4M5 7h6"/></svg>
@@ -230,6 +327,8 @@
   </div>
   <div id="walkHud" hidden><kbd>W A S D</kbd> move · <kbd>drag</kbd> to look · <kbd>Space / Ctrl</kbd> up / down · <kbd>Esc</kbd> exit</div>
   <div class="readout" id="readout"></div>
+  <div id="card" hidden></div>
+  <canvas id="minimap" hidden title="Click to set your start point"></canvas>
   <div id="loading" hidden><div class="spin"></div><span id="loadingText">Loading scan…</span></div>
   <div id="empty">
     <div class="empty-card">
@@ -249,12 +348,25 @@
   <span class="grabber"></span>
   <div class="tabs" role="tablist">
     <button role="tab" aria-selected="true" data-tab="scans">Scans</button>
+    <button role="tab" aria-selected="false" data-tab="nav">Navigate</button>
     <button role="tab" aria-selected="false" data-tab="cuts">Furniture<span class="count" id="objCount"></span></button>
     <button role="tab" aria-selected="false" data-tab="view">View</button>
   </div>
   <section class="pane" data-pane="scans">
     <div id="scans"></div>
     <div class="downloads" id="downloads" hidden></div>
+  </section>
+  <section class="pane" data-pane="nav" hidden>
+    <div class="route">
+      <label>From <select id="fromSel"></select></label>
+      <label>To <select id="toSel"></select></label>
+      <div class="sum" id="routeSum"></div>
+      <div class="btns"><button class="btn primary" id="goBtn" disabled>Go</button><button class="btn quiet" id="clearRoute" disabled>Clear</button></div>
+    </div>
+    <ol id="steps"></ol>
+    <p class="note" id="navNote">Search for a place or pick one below, then press <b>Navigate</b>.</p>
+    <div class="places-head"><legend>Places</legend><button class="btn" id="addPlace2">+ Add place</button></div>
+    <div id="places"></div>
   </section>
   <section class="pane" data-pane="cuts" hidden>
     <table>
@@ -274,6 +386,9 @@
       <label class="check"><input type="checkbox" id="L-objects"> Furniture boxes</label>
       <label class="check"><input type="checkbox" id="L-labels"> Furniture names</label>
       <label class="check"><input type="checkbox" id="L-cams"> Camera path</label>
+      <label class="check"><input type="checkbox" id="L-pins" checked> Place pins</label>
+      <label class="check"><input type="checkbox" id="L-nav"> Walkable area</label>
+      <label class="check"><input type="checkbox" id="showMap" checked> Minimap</label>
     </fieldset>
     <fieldset>
       <legend>Adjust</legend>
@@ -297,6 +412,8 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { PLYLoader } from 'three/addons/loaders/PLYLoader.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import * as nav from './nav.js';
+import { CATEGORIES, catIcon, catLabel, deletePoi, fadePins, fetchPois, makePin, makeSearch, savePoi } from './pois.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -323,7 +440,7 @@ scene.add(sun);
 const grid = new THREE.GridHelper(30, 60, 0xb9beb9, 0xc9cdc9);
 scene.add(grid);
 
-const LAYERS = ['mesh', 'points', 'walls', 'floor', 'ceiling', 'objects', 'cams'];
+const LAYERS = ['mesh', 'points', 'walls', 'floor', 'ceiling', 'objects', 'cams', 'pins', 'nav'];
 const layers = Object.fromEntries(LAYERS.map((k) => { const g = new THREE.Group(); scene.add(g); return [k, g]; }));
 
 const marker = new THREE.Mesh(new THREE.SphereGeometry(0.035, 16, 12),
@@ -343,8 +460,10 @@ new ResizeObserver(() => {
 const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
   const dt = clock.getDelta();
+  if (flight) flyStep();
   if (walk.active) walk.step(dt);
   else controls.update();
+  navFrame(dt);
   marker.position.copy(controls.target);
   marker.visible = !walk.active && $('showTarget').checked && !!currentScan;
   renderer.render(scene, camera);
@@ -359,7 +478,8 @@ const walk = (() => {
   const euler = new THREE.Euler(0, 0, 0, 'YXZ');
   const fwd = new THREE.Vector3();
   const TOUR_SPEED = 0.9, PATH_STEP = 0.1;   // m/s; metres between walk_path samples
-  const state = { active: false, col: null, ceil: 3, path: [], tour: false, tourAt: 0 };
+  const GO_SPEED = 1.2;                      // m/s when following a route
+  const state = { active: false, col: null, ceil: 3, path: [], tour: false, tourAt: 0, follow: null, grid: null };
   const dom = renderer.domElement;
   let dragging = false, px = 0, py = 0;
 
@@ -367,15 +487,15 @@ const walk = (() => {
     KeyA: 'l', ArrowLeft: 'l', KeyD: 'r', ArrowRight: 'r',
     Space: 'u', ControlLeft: 'd', ControlRight: 'd', ShiftLeft: 's', ShiftRight: 's' }[e.code]);
   addEventListener('keydown', (e) => {
-    if (!state.active) return;
+    if (!state.active || e.target.closest?.('input, select, textarea')) return;
     if (e.code === 'Escape') return exit();
-    const k = code(e); if (k) { keys.add(k); state.tour = false; $('tourBtn').classList.remove('on'); e.preventDefault(); }
+    const k = code(e); if (k) { keys.add(k); stopAuto(); e.preventDefault(); }
   });
   addEventListener('keyup', (e) => { const k = code(e); if (k) keys.delete(k); });
 
   dom.addEventListener('pointerdown', (e) => {
     if (!state.active) return;
-    state.tour = false; $('tourBtn').classList.remove('on');
+    stopAuto();
     dragging = true; px = e.clientX; py = e.clientY; dom.setPointerCapture(e.pointerId);
   });
   dom.addEventListener('pointermove', (e) => {
@@ -396,8 +516,18 @@ const walk = (() => {
     const t = Math.max(0, Math.min(1, ((x - w.x1) * dx + (z - w.z1) * dz) / L2));
     return [w.x1 + t * dx, w.z1 + t * dz];
   }
+  const stopAuto = () => { state.tour = false; state.follow = null; $('tourBtn').classList.remove('on'); };
+  // the walkable grid keeps you off furniture too, once you are on it (you may start outside it)
+  function onGrid(x, z, ox, oz) {
+    const g = state.grid;
+    if (!g || !nav.clearanceAt(g, ox, oz) || nav.clearanceAt(g, x, z)) return [x, z];
+    if (nav.clearanceAt(g, x, oz)) return [x, oz];      // slide along the obstacle
+    if (nav.clearanceAt(g, ox, z)) return [ox, z];
+    return [ox, oz];
+  }
   function resolve(x, z) {
     const c = state.col; if (!c) return [x, z];
+    const ox = camera.position.x, oz = camera.position.z;
     // a slim body fits through doorways; the outer limit only stops you wandering off into the void
     x = Math.min(c.maxx + OUTSIDE, Math.max(c.minx - OUTSIDE, x));
     z = Math.min(c.maxz + OUTSIDE, Math.max(c.minz - OUTSIDE, z));
@@ -406,8 +536,39 @@ const walk = (() => {
       const dx = x - nx, dz = z - nz, d = Math.hypot(dx, dz);
       if (d < RADIUS) { const k = (RADIUS - d + 1e-3) / (d || 1); x += dx * k; z += dz * k; }
     }
-    return [x, z];
+    return onGrid(x, z, ox, oz);
   }
+
+  // Auto-walk along a route polyline [[x, z], ...]: constant pace, the view eases toward a point ahead.
+  const along = (f, s) => {
+    let i = 0; while (i < f.cum.length - 2 && f.cum[i + 1] < s) i++;
+    const t = Math.min(1, Math.max(0, (s - f.cum[i]) / ((f.cum[i + 1] - f.cum[i]) || 1)));
+    const a = f.line[i], b = f.line[i + 1];
+    return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+  };
+  const look = new THREE.Object3D();
+  function followStep(dt) {
+    const f = state.follow;
+    f.s = Math.min(f.total, f.s + GO_SPEED * dt);
+    const [x, z] = along(f, f.s), [lx, lz] = along(f, Math.min(f.total + 1, f.s + 1.2));
+    camera.position.set(x, EYE, z);
+    if (Math.hypot(lx - x, lz - z) > 0.05) {
+      look.position.copy(camera.position); look.lookAt(lx, EYE - 0.25, lz);
+      camera.quaternion.slerp(look.quaternion, 1 - Math.exp(-4 * dt));
+    }
+    if (f.total - f.s < 0.5) { state.follow = null; f.done?.(); }
+  }
+  state.go = (line, done) => {
+    if (line.length < 2) return;
+    if (!state.active) state.enter();
+    stopAuto();
+    const cum = [0];
+    for (let i = 1; i < line.length; i++) cum.push(cum[i - 1] + Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]));
+    state.follow = { line, cum, total: cum[cum.length - 1], s: 0, done };
+    camera.position.set(line[0][0], EYE, line[0][1]);
+    const [lx, lz] = along(state.follow, 1);
+    camera.lookAt(lx, EYE - 0.25, lz);
+  };
 
   const tp = new THREE.Vector3(), td = new THREE.Vector3();
   function tourStep(dt) {
@@ -424,6 +585,7 @@ const walk = (() => {
 
   state.step = (dt) => {
     if (state.tour) return tourStep(dt);
+    if (state.follow) return followStep(dt);
     const v =SPEED * (keys.has('s') ? SPRINT : 1) * dt;
     camera.getWorldDirection(fwd); fwd.y = 0;
     if (fwd.lengthSq() < 1e-6) fwd.set(0, 0, -1);
@@ -445,7 +607,7 @@ const walk = (() => {
 
   function exit() {
     if (!state.active) return;
-    state.active = false; state.tour = false; dragging = false; keys.clear();
+    state.active = false; state.tour = false; state.follow = null; dragging = false; keys.clear();
     $('tourBtn').classList.remove('on');
     controls.enabled = true;
     $('walkHud').hidden = true; document.body.classList.remove('walking');
@@ -453,7 +615,7 @@ const walk = (() => {
     controls.target.copy(camera.position).add(camera.getWorldDirection(fwd).multiplyScalar(2));
   }
   state.exit = exit;
-  state.setScene = (c) => { state.col = c; state.ceil = c.ceil; state.path = c.path || []; };
+  state.setScene = (c) => { state.col = c; state.ceil = c.ceil; state.path = c.path || []; state.grid = null; };
   state.enter = (tour = false) => {
     if (!currentScan) return;
     const p0 = state.path[0];
@@ -462,7 +624,7 @@ const walk = (() => {
       camera.position.set(p0.pos[0], EYE, p0.pos[2]);
       camera.lookAt(p0.pos[0] + p0.dir[0], EYE, p0.pos[2] + p0.dir[2]);
     } else {
-      const t = home ? home.target : new THREE.Vector3();
+      const t = state.spawn ? new THREE.Vector3(state.spawn[0], 0, state.spawn[1]) : home ? home.target : new THREE.Vector3();
       camera.position.set(t.x, EYE, t.z);
       camera.lookAt(t.x, EYE, t.z - 1);
     }
@@ -558,6 +720,7 @@ function wallPieces(walls) {
 async function openScan(job) {
   const token = ++loadToken;
   currentScan = job.id;
+  resetNav();
   history.replaceState(null, '', '#' + encodeURIComponent(job.id));
   renderScans();
   $('current').textContent = job.name || job.id;
@@ -677,6 +840,7 @@ async function openScan(job) {
     walls: pieces.map((w) => ({ x1: w.x1, z1: w.z1, x2: w.x2, z2: w.z2 })),
     path,
   });
+  loadNav(job.id, token, fx, fz);
 
   applyToggles();
   const R = Math.max(fw, fd, 2);
@@ -713,6 +877,7 @@ function applyToggles() {
   }
   const show = $('L-labels').checked && $('L-objects').checked;
   layers.objects.traverse((o) => { if (o.userData.isTag) o.element.style.display = show ? '' : 'none'; });
+  N.pins.forEach((p) => (p.visible = $('L-pins').checked));
 }
 document.querySelectorAll('[data-pane=view] input[type=checkbox]').forEach((c) => c.addEventListener('change', applyToggles));
 $('psize').oninput = () => {
@@ -758,6 +923,497 @@ $('cuts').addEventListener('click', (e) => {
   setTimeout(() => (m.material.opacity = .4), 900);
   if (matchMedia('(max-width: 820px)').matches) $('panel').classList.remove('open');
 });
+
+// ================================================================ places + navigation
+// N.start is where routes begin ("You" on the floor) unless you are walking; N.field is the walking distance
+// from there to every cell, for the distances shown next to places and for "nearest ...".
+const N = { grid: null, pois: [], pins: [], search: () => [], start: null, field: null, dest: null, route: null,
+  sel: null, placing: false, arrived: false, lastReroute: 0, mapBase: null, mapDirty: true };
+const routeG = new THREE.Group();
+scene.add(routeG);
+const youMark = (() => {
+  const g = new THREE.Group();
+  const disc = new THREE.Mesh(new THREE.CircleGeometry(0.22, 32), new THREE.MeshBasicMaterial({ color: 0x1e2124, depthWrite: false }));
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.22, 0.27, 32), new THREE.MeshBasicMaterial({ color: 0xf5c400, depthWrite: false }));
+  const dot = new THREE.Mesh(new THREE.CircleGeometry(0.08, 20), new THREE.MeshBasicMaterial({ color: 0xf5c400, depthWrite: false }));
+  for (const m of [disc, ring, dot]) { m.rotation.x = -Math.PI / 2; m.renderOrder = 6; g.add(m); }
+  ring.position.y = dot.position.y = 0.002;
+  const el = document.createElement('div'); el.className = 'tag'; el.textContent = 'You';
+  const tag = new CSS2DObject(el); tag.position.set(0, 0.35, 0); g.add(tag);
+  g.visible = false; g.position.y = 0.025;
+  scene.add(g);
+  return g;
+})();
+
+// Flowing chevrons: a tape-yellow strip whose texture slides toward the goal.
+const chevronTex = (() => {
+  const c = document.createElement('canvas'); c.width = 64; c.height = 64;
+  const x = c.getContext('2d');
+  x.fillStyle = '#f5c400'; x.fillRect(0, 0, 64, 64);
+  x.strokeStyle = '#1e2124'; x.lineWidth = 9; x.lineJoin = 'miter';
+  x.beginPath(); x.moveTo(20, 14); x.lineTo(40, 32); x.lineTo(20, 50); x.stroke();
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  return t;
+})();
+const routeMat = new THREE.MeshBasicMaterial({ map: chevronTex, transparent: true, opacity: 0.95, depthWrite: false,
+  side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4 });
+const goalRings = [0, 1].map(() => {
+  const m = new THREE.Mesh(new THREE.RingGeometry(0.26, 0.34, 40), new THREE.MeshBasicMaterial({ color: 0xd2402e, transparent: true,
+    depthWrite: false, side: THREE.DoubleSide }));
+  m.rotation.x = -Math.PI / 2; m.renderOrder = 7;
+  return m;
+});
+
+function ribbon(pts, width = 0.34, y = 0.02) {
+  const pos = [], uv = [], idx = [];
+  let u = 0;
+  pts.forEach((p, i) => {
+    const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)];
+    let tx = b[0] - a[0], tz = b[1] - a[1]; const L = Math.hypot(tx, tz) || 1; tx /= L; tz /= L;
+    if (i) u += Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) / 0.45;
+    pos.push(p[0] - tz * width / 2, y, p[1] + tx * width / 2, p[0] + tz * width / 2, y, p[1] - tx * width / 2);
+    uv.push(u, 0, u, 1);
+    if (i) { const k = 2 * i; idx.push(k - 2, k - 1, k, k - 1, k + 1, k); }
+  });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  const m = new THREE.Mesh(g, routeMat);
+  m.renderOrder = 5;
+  return m;
+}
+
+function clearRouteGraphics() {
+  for (const o of [...routeG.children]) { if (o.geometry && !goalRings.includes(o)) o.geometry.dispose(); routeG.remove(o); }
+}
+function resetNav() {
+  clearRouteGraphics();
+  Object.assign(N, { grid: null, pois: [], pins: [], search: () => [], start: null, field: null, dest: null, route: null,
+    sel: null, arrived: false, mapBase: null });
+  setPlacing(false);
+  youMark.visible = false;
+  walk.spawn = null;
+  $('card').hidden = true; $('minimap').hidden = true;
+  renderRoute(); renderPlaces();
+}
+
+async function loadNav(id, token, fx, fz) {
+  const base = `/results/${encodeURIComponent(id)}/`;
+  const [navj, pois] = await Promise.all([
+    fetch(base + 'nav.json').then((r) => (r.ok ? r.json() : null)).catch(() => null),
+    fetchPois(id).catch(() => [])]);
+  if (token !== loadToken) return;
+  N.grid = navj && navj.walkable ? nav.loadGrid(navj) : null;
+  walk.grid = N.grid;
+  if (N.grid) {
+    buildWalkable(N.grid);
+    $('readout').textContent += ` · ${Math.round(navj.walkable * navj.cell ** 2)} m² walkable`;
+    const k = nav.snap(N.grid, fx, fz);
+    setStart(nav.centre(N.grid, k), 'Start point', false);
+  }
+  setPois(pois);
+  $('minimap').hidden = !N.grid || !$('showMap').checked;
+}
+
+function setPois(pois) {
+  N.pois = pois;
+  for (const p of N.pins) { p.element.remove(); layers.pins.remove(p); }
+  N.pins = pois.map((p) => { const pin = makePin(p, (q) => openCard(q, true)); layers.pins.add(pin); return pin; });
+  N.search = makeSearch(pois);
+  if (N.dest) N.dest = pois.find((p) => p.id === N.dest.id) || null;
+  if (N.sel) N.sel = pois.find((p) => p.id === N.sel.id) || null;
+  applyToggles();
+  N.mapDirty = true;
+  renderPlaces(); renderRoute();
+}
+
+const poiXZ = (p) => [p.pos[0], p.pos[2]];
+function distTo(p) {
+  if (!N.grid || !N.field) return Infinity;
+  const k = nav.snap(N.grid, ...poiXZ(p), 20);
+  return k < 0 ? Infinity : N.field[k];
+}
+const distLabel = (p) => { const d = distTo(p); return Number.isFinite(d) ? nav.fmtDist(d) : ''; };
+
+function setStart(xz, label = 'Start point', reroute = true) {
+  if (!N.grid) return;
+  const k = nav.snap(N.grid, ...xz);
+  if (k < 0) return toast('There is no walkable floor near there.', true);
+  N.start = { xz: nav.centre(N.grid, k), label };
+  N.field = nav.distanceField(N.grid, k);
+  youMark.position.set(N.start.xz[0], 0.025, N.start.xz[1]);
+  youMark.visible = true;
+  walk.spawn = N.start.xz;
+  N.mapDirty = true;
+  if (reroute && N.dest) navigateTo(N.dest, false); else renderRoute();
+  renderPlaces();
+  if (N.sel && !$('card').hidden && !N.placing) openCard(N.sel, false);
+}
+
+// ---------------------------------------------------------------- routing
+function navigateTo(poi, focus = true) {
+  if (!N.grid) return toast('This scan has no walkable map yet. Rebuild it with python -m roomkit.nav.', true);
+  const from = walk.active ? [camera.position.x, camera.position.z] : N.start?.xz;
+  if (!from) return;
+  const r = nav.route(N.grid, from, poiXZ(poi), { gap: poi.object ? 0.4 : 0, name: poi.name });
+  N.dest = poi; N.arrived = false;
+  clearRouteGraphics();
+  N.route = r;
+  if (!r) { renderRoute(); return toast(`No walkable path to ${poi.name}.`, true); }
+  routeG.add(ribbon(r.display));
+  const end = r.line[r.line.length - 1];
+  goalRings.forEach((m) => { m.position.set(end[0], 0.03, end[1]); routeG.add(m); });
+  N.mapDirty = true;
+  renderRoute();
+  if (focus) {
+    selectTab('nav');
+    if (!walk.active) flyToRoute(r);
+  }
+}
+function clearRoute() {
+  clearRouteGraphics();
+  N.route = null; N.dest = null;
+  if (walk.follow) walk.follow = null;
+  N.mapDirty = true;
+  renderRoute();
+}
+
+// where along the route the walker is (metres from the start), and how far off it
+function progress(x, z) {
+  const L = N.route.line;
+  let best = Infinity, at = 0, acc = 0;
+  for (let i = 1; i < L.length; i++) {
+    const [ax, az] = L[i - 1], [bx, bz] = L[i], dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1;
+    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2));
+    const d = Math.hypot(ax + dx * t - x, az + dz * t - z), seg = Math.sqrt(l2);
+    if (d < best) { best = d; at = acc + t * seg; }
+    acc += seg;
+  }
+  return { at, off: best };
+}
+
+const TURN = {
+  start: '<path d="M8 14V3m-4 4 4-4 4 4"/>', arrive: '<circle cx="8" cy="7" r="3"/><path d="M8 10v4"/>',
+  left: '<path d="M11 14V8a2 2 0 0 0-2-2H3m3-3L3 6l3 3"/>', right: '<path d="M5 14V8a2 2 0 0 1 2-2h6m-3-3 3 3-3 3"/>',
+  'slight left': '<path d="M10 14v-4L5 4m0 4V4h4"/>', 'slight right': '<path d="M6 14v-4l5-6m0 4V4H7"/>',
+};
+let activeStep = -1;
+function renderRoute() {
+  const sel = (id, opts, value) => { $(id).innerHTML = opts; $(id).value = value; };
+  const poiOpts = N.pois.map((p) => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('');
+  sel('fromSel', `<option value="">${esc(N.start?.label || 'Start point')}</option>` + poiOpts, '');
+  sel('toSel', '<option value="">Choose a place…</option>' + poiOpts, N.dest?.id || '');
+  $('fromSel').disabled = $('toSel').disabled = !N.grid;
+  const r = N.route;
+  $('routeSum').innerHTML = r ? `<b>${nav.fmtDist(r.length)}</b><span>${nav.fmtEta(r.eta)} walk · ${r.steps.length - 1} step${r.steps.length > 2 ? 's' : ''}</span>` : '';
+  $('goBtn').disabled = !r; $('clearRoute').disabled = !N.dest;
+  $('steps').innerHTML = r ? r.steps.map((s, i) => `<li data-i="${i}"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${TURN[s.turn]}</svg>
+    <span>${esc(s.text)}</span><span class="at">${s.turn === 'arrive' ? nav.fmtEta(r.eta) : nav.fmtDist(s.at)}</span></li>`).join('') : '';
+  $('navNote').hidden = !!r && !!N.grid;
+  $('navNote').innerHTML = !N.grid ? (currentScan ? 'This scan has no walkable map. Rebuild it with <b>python -m roomkit.nav outputs/&lt;id&gt;</b>.' : 'Open a scan to navigate it.')
+    : 'Search for a place or pick one below, then press <b>Navigate</b>. Click the minimap to move your start point.';
+  activeStep = -1; markStep(0);
+}
+function markStep(i) {
+  if (i === activeStep) return;
+  activeStep = i;
+  $('steps').querySelectorAll('li').forEach((li, k) => { li.classList.toggle('on', k === i); li.classList.toggle('done', k < i); });
+}
+$('fromSel').onchange = () => {
+  const p = N.pois.find((x) => x.id === $('fromSel').value);
+  if (p) setStart(poiXZ(p), p.name);
+};
+$('toSel').onchange = () => {
+  const p = N.pois.find((x) => x.id === $('toSel').value);
+  if (p) navigateTo(p); else clearRoute();
+};
+$('clearRoute').onclick = clearRoute;
+$('goBtn').onclick = () => {
+  if (!N.route) return;
+  const name = N.dest?.name;
+  if (!walk.active) {
+    walk.go(N.route.line, () => arrive(name));
+  } else {
+    navigateTo(N.dest, false);              // from where you stand now
+    if (N.route) walk.go(N.route.line, () => arrive(name));
+  }
+  $('card').hidden = true;
+};
+function arrive(name) {
+  if (N.arrived) return;
+  N.arrived = true;
+  toast(`You have arrived at ${name}.`);
+  markStep(N.route ? N.route.steps.length - 1 : -1);
+}
+$('steps').addEventListener('click', (e) => {
+  const li = e.target.closest('li[data-i]');
+  if (!li || !N.route || walk.active) return;
+  const [x, z] = N.route.steps[+li.dataset.i].pos;
+  fly(new THREE.Vector3(x, 0, z), 5);
+  markStep(+li.dataset.i);
+});
+
+// ---------------------------------------------------------------- camera flights (~1 s, eased)
+let flight = null;
+function fly(target, dist = 5, dir = null) {
+  if (walk.active) walk.exit();
+  const d = (dir || camera.position.clone().sub(controls.target)).normalize();
+  if (d.y < 0.55) { d.y = 0.55; d.normalize(); }     // look down at the place at least ~35 degrees
+  flight = { t0: performance.now(), p0: camera.position.clone(), q0: controls.target.clone(),
+    p1: target.clone().addScaledVector(d, dist), q1: target.clone() };
+}
+function flyStep() {
+  const t = Math.min(1, (performance.now() - flight.t0) / 1000), e = t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2;
+  camera.position.lerpVectors(flight.p0, flight.p1, e);
+  controls.target.lerpVectors(flight.q0, flight.q1, e);
+  if (t >= 1) flight = null;
+}
+function flyToRoute(r) {
+  const xs = r.line.map((p) => p[0]), zs = r.line.map((p) => p[1]);
+  const c = new THREE.Vector3((Math.min(...xs) + Math.max(...xs)) / 2, 0, (Math.min(...zs) + Math.max(...zs)) / 2);
+  const span = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...zs) - Math.min(...zs), 3);
+  fly(c, span * 1.05 + 2, new THREE.Vector3(0.25, 1, 0.55));
+}
+
+// ---------------------------------------------------------------- place card
+function openCard(poi, focus) {
+  N.sel = poi;
+  N.pins.forEach((p) => p.element.classList.toggle('sel', p.userData.poi.id === poi.id));
+  const d = distTo(poi), saved = !poi.auto;
+  $('card').innerHTML = `<button class="x" aria-label="Close">×</button>
+    <h2>${catIcon(poi.category)}<span>${esc(poi.name)}</span></h2>
+    <div class="meta">${esc(catLabel(poi.category))}${poi.aliases?.length ? ' · ' + esc(poi.aliases.slice(0, 3).join(', ')) : ''}<br>
+      ${Number.isFinite(d) ? `<b>${nav.fmtDist(d)}</b> walk from ${esc(N.start?.label || 'start')} · ${nav.fmtEta(d / 1.2)}` : (N.grid ? 'No walkable path from the start point' : 'No walkable map for this scan')}</div>
+    <div class="btns"><button class="btn primary" data-a="go" ${N.grid ? '' : 'disabled'}>Navigate</button>
+      <button class="btn" data-a="from" ${N.grid ? '' : 'disabled'}>Start here</button>
+      <button class="btn quiet" data-a="edit">Edit</button>${saved ? '<button class="btn quiet" data-a="del">Delete</button>' : ''}</div>`;
+  $('card').hidden = false;
+  if (focus) fly(new THREE.Vector3(poi.pos[0], Math.min(poi.pos[1], 1), poi.pos[2]), 4.5);
+}
+function closeCard() {
+  $('card').hidden = true; N.sel = null;
+  N.pins.forEach((p) => p.element.classList.remove('sel'));
+  setPlacing(false);
+}
+function editCard(poi) {
+  const cats = Object.entries(CATEGORIES).map(([k, [l]]) => `<option value="${k}" ${k === (poi.category || 'other') ? 'selected' : ''}>${l}</option>`).join('');
+  $('card').innerHTML = `<button class="x" aria-label="Close">×</button>
+    <h2>${catIcon(poi.category || 'other')}<span>${poi.id ? 'Edit place' : 'New place'}</span></h2>
+    <form class="form" id="poiForm">
+      <label>Name <input name="name" required maxlength="60" value="${esc(poi.name || '')}" placeholder="e.g. Meeting room"></label>
+      <label>Category <select name="category">${cats}</select></label>
+      <label>Also known as <input name="aliases" value="${esc((poi.aliases || []).join(', '))}" placeholder="comma separated"></label>
+      <div class="btns"><button class="btn primary">Save</button><button type="button" class="btn quiet" data-a="cancel">Cancel</button></div>
+    </form>`;
+  $('card').hidden = false;
+  const f = $('poiForm');
+  f.name.focus();
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    const body = { id: poi.id, name: f.name.value, category: f.category.value, pos: poi.pos,
+      aliases: f.aliases.value.split(',').map((a) => a.trim()).filter(Boolean) };
+    try {
+      const saved = await savePoi(currentScan, body);
+      setPois(await fetchPois(currentScan));
+      setPlacing(false);
+      openCard(N.pois.find((p) => p.id === saved.id) || saved, false);
+      toast(`Saved ${saved.name}.`);
+    } catch (err) { toast(err.message, true); }
+  };
+}
+$('card').addEventListener('click', async (e) => {
+  const a = e.target.closest('[data-a], .x');
+  if (!a) return;
+  const poi = N.sel;
+  if (a.classList.contains('x')) return closeCard();
+  if (a.dataset.a === 'cancel') return poi?.id ? openCard(poi, false) : closeCard();
+  if (!poi) return;
+  if (a.dataset.a === 'go') navigateTo(poi);
+  if (a.dataset.a === 'from') setStart(poiXZ(poi), poi.name);
+  if (a.dataset.a === 'edit') editCard(poi);
+  if (a.dataset.a === 'del') {
+    try {
+      await deletePoi(currentScan, poi.id);
+      if (N.dest?.id === poi.id) clearRoute();
+      closeCard();
+      setPois(await fetchPois(currentScan));
+      toast(`Deleted ${poi.name}.`);
+    } catch (err) { toast(err.message, true); }
+  }
+});
+
+// ---------------------------------------------------------------- add-place mode: click the model to drop a pin
+function setPlacing(on) {
+  N.placing = on;
+  document.body.classList.toggle('placing', on);
+  $('addPlace').classList.toggle('on', on);
+}
+function startPlacing() {
+  if (!currentScan) return;
+  if (walk.active) walk.exit();
+  setPlacing(true);
+  $('card').hidden = true;
+  toast('Click the floor or model where the place is.');
+}
+$('addPlace').onclick = () => (N.placing ? setPlacing(false) : startPlacing());
+$('addPlace2').onclick = startPlacing;
+const floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+let downAt = null;
+renderer.domElement.addEventListener('pointerdown', (e) => { downAt = [e.clientX, e.clientY]; });
+renderer.domElement.addEventListener('pointerup', (e) => {
+  if (!N.placing || !downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 5) return;
+  const r = renderer.domElement.getBoundingClientRect();
+  ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera);
+  const targets = ['mesh', 'points', 'floor', 'objects'].map((k) => layers[k]).filter((g) => g.visible);
+  const hit = ray.intersectObjects(targets, true).find((h) => !h.object.isLine);
+  const p = hit ? hit.point : ray.ray.intersectPlane(floorPlane, new THREE.Vector3());
+  if (!p) return;
+  const poi = { name: '', category: 'room', aliases: [], pos: [+p.x.toFixed(3), +Math.max(0, p.y).toFixed(3), +p.z.toFixed(3)] };
+  N.sel = poi;
+  editCard(poi);
+});
+
+// ---------------------------------------------------------------- places list + search
+function renderPlaces() {
+  const list = [...N.pois].sort((a, b) => distTo(a) - distTo(b) || a.name.localeCompare(b.name));
+  $('places').innerHTML = list.length ? list.map((p) => `<button class="place" data-id="${esc(p.id)}">${catIcon(p.category)}
+    <span class="pn">${esc(p.name)}</span><span class="pd">${distLabel(p)}</span></button>`).join('')
+    : `<p class="note">${currentScan ? 'No places yet. Use <b>+ Add place</b> to mark one.' : ''}</p>`;
+}
+$('places').addEventListener('click', (e) => {
+  const b = e.target.closest('.place');
+  const p = b && N.pois.find((x) => x.id === b.dataset.id);
+  if (p) openCard(p, true);
+});
+
+const q = $('q'), results = $('results');
+let hits = [], hot = 0;
+function showResults() {
+  const text = q.value.trim();
+  hits = text ? N.search(text, distTo) : [];
+  hot = 0;
+  results.hidden = !text;
+  q.setAttribute('aria-expanded', String(!results.hidden));
+  results.innerHTML = hits.length ? hits.map((h, i) => `<li role="option" data-i="${i}" class="${i ? '' : 'on'}">${catIcon(h.poi.category)}
+    <span class="rn">${esc(h.poi.name)}</span><span class="rc">${esc(catLabel(h.poi.category))}</span>
+    <span class="rd">${Number.isFinite(h.dist) ? nav.fmtDist(h.dist) : ''}</span></li>`).join('')
+    : `<li class="none">${N.pois.length ? 'No places match.' : 'This scan has no places yet.'}</li>`;
+}
+function choose(i) {
+  const h = hits[i];
+  if (!h) return;
+  results.hidden = true; q.blur();
+  q.value = h.poi.name;
+  openCard(h.poi, true);
+}
+q.addEventListener('input', showResults);
+q.addEventListener('focus', () => q.value && showResults());
+q.addEventListener('blur', () => setTimeout(() => (results.hidden = true), 150));
+q.addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    hot = (hot + (e.key === 'ArrowDown' ? 1 : -1) + hits.length) % Math.max(1, hits.length);
+    results.querySelectorAll('li').forEach((li, k) => li.classList.toggle('on', k === hot));
+  } else if (e.key === 'Enter') { e.preventDefault(); choose(hot); }
+  else if (e.key === 'Escape') { q.value = ''; results.hidden = true; q.blur(); }
+});
+results.addEventListener('pointerdown', (e) => { const li = e.target.closest('li[data-i]'); if (li) { e.preventDefault(); choose(+li.dataset.i); } });
+addEventListener('keydown', (e) => {
+  if (e.key === '/' && !e.target.closest?.('input, select, textarea') && !walk.active) { e.preventDefault(); q.focus(); }
+  if (e.key === 'Escape' && N.placing) setPlacing(false);
+});
+
+// ---------------------------------------------------------------- walkable overlay + minimap
+function buildWalkable(g) {
+  const data = new Uint8Array(g.w * g.h * 4);
+  for (let j = 0; j < g.h; j++) {
+    for (let i = 0; i < g.w; i++) {
+      const c = g.clr[j * g.w + i], o = ((g.h - 1 - j) * g.w + i) * 4;    // texture rows run toward -z
+      if (!c) continue;
+      const t = Math.min(1, c / 90);
+      data.set([245 - 60 * t, 196 - 20 * t, 40 * t, 70 + 90 * t], o);
+    }
+  }
+  const tex = new THREE.DataTexture(data, g.w, g.h);
+  tex.magFilter = THREE.NearestFilter; tex.needsUpdate = true;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(g.w * g.cell, g.h * g.cell),
+    new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+  m.rotation.x = -Math.PI / 2;
+  m.position.set(g.ox + g.w * g.cell / 2, 0.012, g.oz + g.h * g.cell / 2);
+  m.renderOrder = 4;
+  layers.nav.add(m);
+  // minimap base: walkable cells, one pixel each
+  const c = document.createElement('canvas'); c.width = g.w; c.height = g.h;
+  const x = c.getContext('2d'), img = x.createImageData(g.w, g.h);
+  for (let k = 0; k < g.w * g.h; k++) if (g.clr[k]) img.data.set([96, 103, 110, 255], k * 4);
+  x.putImageData(img, 0, 0);
+  N.mapBase = c;
+  const mm = $('minimap'), s = Math.min(200 / g.w, 200 / g.h);
+  mm.width = Math.round(g.w * s * devicePixelRatio); mm.height = Math.round(g.h * s * devicePixelRatio);
+  mm.style.width = Math.round(g.w * s) + 'px';
+  N.mapDirty = true;
+}
+let mapT = 0;
+function drawMap() {
+  const mm = $('minimap'), g = N.grid;
+  if (mm.hidden || !g || !N.mapBase) return;
+  const x = mm.getContext('2d'), s = mm.width / g.w;
+  const px = (wx, wz) => [((wx - g.ox) / g.cell) * s, ((wz - g.oz) / g.cell) * s];
+  x.clearRect(0, 0, mm.width, mm.height);
+  x.imageSmoothingEnabled = false;
+  x.drawImage(N.mapBase, 0, 0, mm.width, mm.height);
+  const dpr = devicePixelRatio;
+  if (N.route) {
+    x.strokeStyle = '#f5c400'; x.lineWidth = 3 * dpr; x.lineJoin = x.lineCap = 'round';
+    x.beginPath(); N.route.display.forEach((p, i) => x[i ? 'lineTo' : 'moveTo'](...px(...p))); x.stroke();
+  }
+  for (const p of N.pois) {
+    const [a, b] = px(p.pos[0], p.pos[2]);
+    x.fillStyle = N.dest?.id === p.id ? '#d2402e' : '#fff';
+    x.beginPath(); x.arc(a, b, (N.dest?.id === p.id ? 4 : 2.6) * dpr, 0, 7); x.fill();
+  }
+  if (N.start) {
+    const [a, b] = px(...N.start.xz);
+    x.fillStyle = '#f5c400'; x.strokeStyle = '#1e2124'; x.lineWidth = 1.5 * dpr;
+    x.beginPath(); x.arc(a, b, 4 * dpr, 0, 7); x.fill(); x.stroke();
+  }
+  // you: the walker, or where the orbit camera is looking from
+  const f = camera.getWorldDirection(new THREE.Vector3());
+  const at = walk.active ? camera.position : controls.target;
+  const [a, b] = px(at.x, at.z), ang = Math.atan2(f.z, f.x);
+  x.save(); x.translate(a, b); x.rotate(ang); x.fillStyle = walk.active ? '#d2402e' : '#fff';
+  x.beginPath(); x.moveTo(8 * dpr, 0); x.lineTo(-5 * dpr, 5 * dpr); x.lineTo(-2 * dpr, 0); x.lineTo(-5 * dpr, -5 * dpr); x.closePath(); x.fill();
+  x.restore();
+}
+$('minimap').addEventListener('click', (e) => {
+  const g = N.grid; if (!g) return;
+  const r = e.currentTarget.getBoundingClientRect();
+  setStart([g.ox + (e.clientX - r.left) / r.width * g.w * g.cell, g.oz + (e.clientY - r.top) / r.height * g.h * g.cell], 'Start point');
+});
+$('showMap').addEventListener('change', () => ($('minimap').hidden = !N.grid || !$('showMap').checked));
+
+// ---------------------------------------------------------------- per frame
+const fadeFrom = new THREE.Vector3();
+function navFrame(dt) {
+  chevronTex.offset.x -= dt * 1.4;
+  const pulse = (performance.now() / 1400) % 1;
+  goalRings[0].scale.setScalar(1 + pulse * 1.4); goalRings[0].material.opacity = 1 - pulse;
+  goalRings[1].material.opacity = 0.9;
+  fadePins(N.pins, walk.active ? camera.position : fadeFrom.copy(controls.target));
+  if (N.route && walk.active) {
+    const { at, off } = progress(camera.position.x, camera.position.z);
+    let i = 0; while (i < N.route.steps.length - 1 && N.route.steps[i + 1].at <= at + 0.3) i++;
+    markStep(i);
+    if (N.route.length - at < 0.5 && off < 0.5) arrive(N.dest?.name);
+    else if (!walk.follow && off > 1 && performance.now() - N.lastReroute > 600) {   // wandered off: reroute
+      N.lastReroute = performance.now();
+      navigateTo(N.dest, false);
+    }
+  }
+  if ((mapT += dt) > 0.1 || N.mapDirty) { mapT = 0; N.mapDirty = false; drawMap(); }
+}
 
 // ================================================================ panel tabs / sheet
 const panel = $('panel');
