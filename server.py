@@ -8,12 +8,14 @@ Uploads are chunked (Cloudflare tunnels reject request bodies over 100 MB) and r
   POST /api/uploads/{id}/finish                            -> job
 Points of interest per scan (outputs/<id>/pois.json, auto doors + furniture until first saved):
   GET /api/scans/{id}/pois   POST /api/scans/{id}/pois  {id?, name, category, aliases, pos}
+  zones (named floor areas) are POSTed with kind "zone" and polygon [[x, z], ...]; pos is then optional
   DELETE /api/scans/{id}/pois/{poi_id}
 Jobs run one at a time in a worker thread. Job state lives in outputs/<id>/status.json,
 so queued/running jobs are picked up again after a restart.
 """
 
 import json
+import math
 import queue
 import re
 import shutil
@@ -29,6 +31,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 import pipeline
+from roomkit import zones
 
 ROOT = Path(__file__).parent
 OUTPUTS = ROOT / "outputs"
@@ -267,7 +270,9 @@ class Poi(BaseModel):
     name: str
     category: str = "other"
     aliases: list[str] = []
-    pos: list[float]
+    pos: list[float] | None = None
+    kind: str | None = None                  # "zone" for a named floor area
+    polygon: list[list[float]] | None = None  # zone outline, [[x, z], ...]
 
 
 def scan_dir(job_id: str) -> Path:
@@ -320,15 +325,39 @@ def get_pois(job_id: str):
 def put_poi(job_id: str, poi: Poi):
     d = scan_dir(job_id)
     name = poi.name.strip()[:60]
-    if not name or len(poi.pos) != 3:
-        raise HTTPException(400, "A place needs a name and a position.")
+    zone = poi.kind == "zone" or poi.polygon is not None
+    if poi.kind not in (None, "", "place", "zone"):
+        raise HTTPException(400, "kind must be \"zone\" or left out.")
+    if not name:
+        raise HTTPException(400, "A place needs a name.")
+    extra = {}
+    if zone:
+        if poi.polygon is None:
+            raise HTTPException(400, "A zone needs an outline (polygon).")
+        try:
+            poly = zones.clean_polygon(poi.polygon)
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from None
+        lx, lz = zones.label_point(poly)
+        if poi.pos and len(poi.pos) == 3 and zones.contains(poly, poi.pos[0], poi.pos[2]):
+            lx, lz = poi.pos[0], poi.pos[2]           # the client's label point, when it is inside
+        extra = {"kind": "zone", "polygon": poly}
+        pos = [lx, 0.0, lz]
+    else:
+        if not poi.pos or len(poi.pos) != 3:
+            raise HTTPException(400, "A place needs a name and a position.")
+        pos = poi.pos
+    if not all(math.isfinite(float(v)) for v in pos):
+        raise HTTPException(400, "The position must be numbers.")
     with pois_lock:
         pois = load_pois(d)
         old = next((p for p in pois if p["id"] == poi.id), None) if poi.id else None
-        new = {**(old or {}), "id": poi.id or uuid.uuid4().hex[:8], "name": name,
+        base = {k: v for k, v in (old or {}).items() if k not in ("kind", "polygon", "object")} if zone \
+            else {k: v for k, v in (old or {}).items() if k not in ("kind", "polygon")}
+        new = {**base, "id": poi.id or uuid.uuid4().hex[:8], "name": name,
                "category": re.sub(r"[^a-z]", "", poi.category.lower())[:20] or "other",
                "aliases": [a.strip()[:40] for a in poi.aliases if a.strip()][:10],
-               "pos": [round(float(v), 3) for v in poi.pos]}
+               "pos": [round(float(v), 3) for v in pos], **extra}
         pois = [new if p is old else p for p in pois] if old else pois + [new]
         save_pois(d, pois)
     return new

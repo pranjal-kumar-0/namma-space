@@ -398,6 +398,48 @@
   body.has-scan #toast { bottom: calc(var(--gap) + 72px); }
   body.walking #toast { bottom: calc(var(--gap) + 112px); }
 
+  /* ---------- zones: map-style area names on the floor; a pill on hover / when selected ---------- */
+  .poi.zone .zl { --c: #64748b; position: absolute; left: 0; top: 0; transform: translate(-50%, -50%); pointer-events: auto;
+    display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 8px; border: 0; border-radius: 999px; background: none;
+    font: 600 11px/1 var(--font); letter-spacing: .07em; text-transform: uppercase; white-space: nowrap;
+    color: color-mix(in srgb, var(--c) 70%, #0f172a);
+    text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 6px #fff, 0 0 10px rgba(255, 255, 255, .9);
+    transition: background var(--fast) var(--ease), box-shadow var(--fast) var(--ease), color var(--fast) var(--ease), transform var(--fast) var(--ease); }
+  .poi.zone { --c: #64748b; }
+  .poi.zone .zl { --c: inherit; }
+  .poi.zone .zl i { display: none; width: 20px; height: 20px; border-radius: 50%; place-items: center; background: var(--c); color: #fff; }
+  .poi.zone .zl i svg { width: 13px; height: 13px; }
+  .poi.zone .zl .za { display: none; font-weight: 500; color: var(--text-2); letter-spacing: 0; text-transform: none; }
+  .poi.zone.hot .zl, .poi.zone.sel .zl, .poi.zone .zl:hover, .poi.zone .zl:focus-visible {
+    height: 30px; padding: 0 10px 0 5px; background: #fff; color: var(--text); text-shadow: none; letter-spacing: 0; text-transform: none;
+    font-size: 12.5px; font-weight: 600; transform: translate(-50%, -50%) scale(1.02);
+    box-shadow: 0 0 0 1px rgba(15, 23, 42, .06), 0 2px 6px rgba(15, 23, 42, .16), 0 6px 14px -4px rgba(15, 23, 42, .18); }
+  .poi.zone.hot .zl i, .poi.zone.sel .zl i, .poi.zone .zl:hover i, .poi.zone .zl:focus-visible i { display: grid; }
+  .poi.zone.hot .zl .za, .poi.zone.sel .zl .za, .poi.zone .zl:hover .za { display: inline; }
+  .poi.zone.sel .zl { background: var(--c); color: #fff; }
+  .poi.zone.sel .zl i { background: #fff; color: var(--c); }
+  .poi.zone.sel .zl .za { color: rgba(255, 255, 255, .8); }
+  .poi.zone.far .zl { opacity: .75; }
+  .poi.zone.under .zl { opacity: 0; pointer-events: none; }
+  body.walking .poi.zone:not(.hot):not(.dest) .zl { opacity: .55; }
+  body.zone-hover #view { cursor: pointer; }
+  body.drawing #view, body.drawing.zone-hover #view { cursor: crosshair; }
+  body.drawing .poi .pin, body.drawing .poi .zl { pointer-events: none; }
+  .zone-tag { margin-left: 6px; font-size: 11px; font-weight: 600; color: var(--text-2); background: var(--subtle); border: 1px solid var(--border);
+    padding: 1px 6px; border-radius: 6px; vertical-align: 1px; }
+
+  /* drawing a zone: instructions and actions in a bar at the top */
+  #drawBar { position: absolute; top: var(--gap); left: 50%; transform: translateX(-50%); z-index: 11; display: flex; align-items: center; gap: 12px;
+    padding: 8px 8px 8px 12px; border-radius: var(--r-lg); max-width: calc(100vw - 2 * var(--gap)); animation: rise var(--med) var(--ease); }
+  #drawBar .di { width: 36px; height: 36px; border-radius: 10px; background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; flex: none; }
+  #drawBar .di svg { width: 20px; height: 20px; }
+  #drawBar .dt { display: grid; min-width: 0; }
+  #drawBar .dm { font-weight: 600; white-space: nowrap; }
+  #drawBar .ds { font-size: 12.5px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #drawBar .da { display: flex; gap: 6px; padding-left: 4px; }
+  @media (max-width: 1240px) and (min-width: 821px) {
+    #drawBar { left: calc(var(--side) + 2 * var(--gap)); transform: none; }
+  }
   /* ---------- tablets: keep the walk instruction clear of the left column ---------- */
   @media (max-width: 1240px) and (min-width: 821px) {
     #walkSign { left: calc(var(--side) + 2 * var(--gap)); transform: none; width: auto; right: calc(var(--gap) + 64px); max-width: 440px; }
@@ -438,6 +480,12 @@
     body[data-snap=half]:not(.walking) #walkDock { align-items: flex-end; bottom: calc(var(--sheet-h) + 10px); }
     body[data-snap=half]:not(.walking) .walk-cta { width: auto; height: 44px; padding: 0 16px 0 12px; font-size: 15px; }
     body[data-snap=half]:not(.walking) .walk-cta .wc { gap: 8px; }
+    #drawBar { top: calc(var(--gap) + 60px); left: var(--gap); right: calc(var(--gap) + 60px); transform: none; flex-wrap: wrap;
+      gap: 8px; padding: 10px 10px 10px 14px; }
+    #drawBar .di { display: none; }
+    #drawBar .dt { flex: 1 1 100%; }
+    #drawBar .ds { white-space: normal; }
+    #drawBar .da { flex: 1; padding-left: 0; justify-content: flex-end; }
     body:not(.walking) .walk-cta { width: 100%; max-width: 420px; height: 52px; justify-content: center; padding: 0 20px; }
     body:not(.walking) .walk-cta .wc-i { width: auto; height: auto; background: none; }
     body:not(.walking) .walk-cta kbd { display: none; }
@@ -488,8 +536,9 @@
           <div class="acts"><button class="ib collapse" aria-label="Collapse panel"><i data-icon="chevUp"></i></button></div>
         </div>
         <div class="vb">
-          <div class="sec"><span>Places</span><button class="btn ghost sm" id="addPlace2">
-            <i data-icon="addL"></i>Add place</button></div>
+          <div class="sec"><span>Places</span><span><button class="btn ghost sm" id="addZone2">
+            <i data-icon="zoneL"></i>Add zone</button><button class="btn ghost sm" id="addPlace2">
+            <i data-icon="addL"></i>Add place</button></span></div>
           <div id="places"></div>
           <p class="note" id="navNote"></p>
         </div>
@@ -525,6 +574,7 @@
       <button class="tool" id="resetView" data-tip="Reset view" aria-label="Reset view"><i data-icon="resetL"></i></button>
       <button class="tool" id="topView" data-tip="Top view" aria-label="Top view"><i data-icon="topL"></i></button>
       <button class="tool" id="addPlace" data-tip="Add place" aria-label="Add place"><i data-icon="addL"></i></button>
+      <button class="tool" id="addZone" data-tip="Add zone" aria-label="Add zone"><i data-icon="zoneL"></i></button>
       <button class="tool" id="tourBtn" data-tip="Replay the filmed walk" aria-label="Tour" hidden><i data-icon="tourL"></i></button>
     </div>
     <div class="group float">
@@ -544,6 +594,7 @@
       <fieldset>
         <legend>Map</legend>
         <label class="check">Place pins <input type="checkbox" id="L-pins" checked></label>
+        <label class="check">Zones <input type="checkbox" id="L-zones" checked></label>
         <label class="check">Walkable area <input type="checkbox" id="L-nav"></label>
         <label class="check">Cut away the ceiling <input type="checkbox" id="cutaway" checked></label>
         <label class="check">Minimap <input type="checkbox" id="showMap" checked></label>
@@ -598,6 +649,16 @@
     </button>
   </div>
 
+  <div id="drawBar" class="float" hidden role="status">
+    <span class="di"><i data-icon="zone"></i></span>
+    <span class="dt"><span class="dm" id="drawMsg">Click the floor to add corners</span><span class="ds" id="drawSub">Click the first point, double-click or press Enter to finish. Esc cancels.</span></span>
+    <span class="da">
+      <button class="btn sm" id="drawUndo" disabled><i data-icon="undo"></i>Undo</button>
+      <button class="btn sm primary" id="drawDone" disabled>Finish</button>
+      <button class="ib" id="drawCancel" aria-label="Cancel drawing"><i data-icon="xs"></i></button>
+    </span>
+  </div>
+
   <div class="minimap float" id="mmWrap" hidden><canvas id="minimap" title="Click to set your location"></canvas></div>
 
   <div id="tape" class="float" aria-live="polite">
@@ -631,8 +692,9 @@ import { PLYLoader } from 'three/addons/loaders/PLYLoader.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as nav from './nav.js';
 import { createFirstPerson, damp } from './fpcontrols.js';
-import { CATEGORIES, catChip, catLabel, deletePoi, fadePins, fetchPois, makePin, makeSearch, savePoi } from './pois.js';
+import { CATEGORIES, catChip, catColor, catIcon, catLabel, deletePoi, fadePins, fetchPois, makePin, makeSearch, savePoi } from './pois.js';
 import { SOLAR, hydrateIcons, icon } from './icons.js';
+import * as Z from './zones.js';
 hydrateIcons();
 
 const $ = (id) => document.getElementById(id);
@@ -665,7 +727,7 @@ scene.add(sun);
 const grid = new THREE.GridHelper(30, 60, 0xd3d8df, 0xe0e4e9);
 scene.add(grid);
 
-const LAYERS = ['mesh', 'points', 'walls', 'floor', 'ceiling', 'objects', 'cams', 'pins', 'nav'];
+const LAYERS = ['mesh', 'points', 'walls', 'floor', 'ceiling', 'objects', 'cams', 'pins', 'nav', 'zones'];
 const layers = Object.fromEntries(LAYERS.map((k) => { const g = new THREE.Group(); scene.add(g); return [k, g]; }));
 
 const marker = new THREE.Mesh(new THREE.SphereGeometry(0.025, 16, 12),
@@ -1215,7 +1277,7 @@ function applyToggles() {
   }
   const show = $('L-labels').checked && $('L-objects').checked;
   layers.objects.traverse((o) => { if (o.userData.isTag) o.element.style.display = show ? '' : 'none'; });
-  N.pins.forEach((p) => (p.visible = $('L-pins').checked));
+  N.pins.forEach((p) => { if (!Z.isZone(p.userData.poi)) p.visible = $('L-pins').checked; });
 }
 document.querySelectorAll('[data-pane=view] input[type=checkbox]').forEach((c) => c.addEventListener('change', applyToggles));
 $('psize').oninput = () => {
@@ -1231,7 +1293,7 @@ $('wop').oninput = () => {
 const ray = new THREE.Raycaster();
 ray.params.Points.threshold = 0.04;
 function pickCentre(clientX, clientY) {
-  if (walk.active) return;
+  if (walk.active || D.on) return;
   const r = renderer.domElement.getBoundingClientRect();
   ray.setFromCamera(new THREE.Vector2(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1), camera);
   const hit = ray.intersectObjects(Object.values(layers).filter((g) => g.visible), true).find((h) => !h.object.isLine);
@@ -1265,7 +1327,7 @@ $('cuts').addEventListener('click', (e) => {
 // ================================================================ places + navigation
 // N.start is where routes begin ("You" on the floor) unless you are walking; N.field is the walking distance
 // from there to every cell, for the distances shown next to places and for "nearest ...".
-const N = { grid: null, pois: [], pins: [], search: () => [], start: null, field: null, dest: null, route: null,
+const N = { grid: null, pois: [], pins: [], pointPins: [], zones: [], search: () => [], start: null, field: null, dest: null, route: null,
   sel: null, placing: false, arrived: false, lastReroute: 0, mapBase: null, mapDirty: true, fieldAt: null, fieldFrom: '' };
 const routeG = new THREE.Group();
 scene.add(routeG);
@@ -1331,7 +1393,7 @@ function clearRouteGraphics() {
 }
 function resetNav() {
   clearRouteGraphics();
-  Object.assign(N, { grid: null, pois: [], pins: [], search: () => [], start: null, field: null, dest: null, route: null,
+  Object.assign(N, { grid: null, pois: [], pins: [], pointPins: [], zones: [], search: () => [], start: null, field: null, dest: null, route: null,
     sel: null, arrived: false, mapBase: null, fieldAt: null, fieldFrom: '' });
   setPlacing(false);
   youMark.visible = false;
@@ -1388,8 +1450,21 @@ function deepLink() {
 
 function setPois(pois) {
   N.pois = pois;
-  for (const p of N.pins) { p.element.remove(); layers.pins.remove(p); }
-  N.pins = pois.map((p) => { const pin = makePin(p, (q) => openCard(q, true)); layers.pins.add(pin); return pin; });
+  for (const p of N.pins) { p.element.remove(); p.parent?.remove(p); }
+  for (const z of [...layers.zones.children]) { z.traverse((o) => { o.geometry?.dispose(); o.material?.dispose?.(); }); layers.zones.remove(z); }
+  N.zones = [];
+  N.pins = pois.map((p) => {
+    if (Z.isZone(p)) {
+      // a zone is a tinted floor region plus its name; the label sits in the zones layer so it hides with it
+      const g = Z.makeZoneMesh(p, catColor(p.category));
+      layers.zones.add(g); N.zones.push(g);
+      const label = Z.makeZoneLabel(p, { color: catColor(p.category), iconSvg: catIcon(p.category), onClick: (q) => openCard(q, true) });
+      g.add(label);
+      return label;
+    }
+    const pin = makePin(p, (q) => openCard(q, true)); layers.pins.add(pin); return pin;
+  });
+  N.pointPins = N.pins.filter((p) => !Z.isZone(p.userData.poi));
   N.search = makeSearch(pois);
   if (N.dest) N.dest = pois.find((p) => p.id === N.dest.id) || null;
   if (N.sel) N.sel = pois.find((p) => p.id === N.sel.id) || null;
@@ -1400,12 +1475,41 @@ function setPois(pois) {
 
 const poiXZ = (p) => [p.pos[0], p.pos[2]];
 const OBJECT_GAP = 0.8;     // routes to an object stop this far from its centre: about half a metre in front of it
-function distTo(p) {
-  if (!N.grid || !N.field) return Infinity;
-  const k = nav.snap(N.grid, ...poiXZ(p));     // same snap radius as nav.route
-  return k < 0 ? Infinity : N.field[k];
+// walkable cells inside each zone, worked out once per zone and grid
+const zoneCache = new WeakMap();
+function cellsOf(z) {
+  let c = zoneCache.get(z);
+  if (!c || c.grid !== N.grid) { c = { grid: N.grid, ...(N.grid ? Z.zoneCells(N.grid, z.polygon) : { all: [], deep: [] }) }; zoneCache.set(z, c); }
+  return c;
 }
-const distLabel = (p) => { const d = distTo(p); return Number.isFinite(d) ? nav.fmtDist(d) : ''; };
+// A zone's distance is to its nearest walkable cell (0 when you are in it).
+function distTo(p, field = N.field) {
+  if (!N.grid || !field) return Infinity;
+  if (Z.isZone(p)) {
+    let d = Infinity;
+    for (const k of cellsOf(p).all) if (field[k] < d) d = field[k];
+    return d;
+  }
+  const k = nav.snap(N.grid, ...poiXZ(p));     // same snap radius as nav.route
+  return k < 0 ? Infinity : field[k];
+}
+const distLabel = (p) => {
+  const d = distTo(p);
+  return !Number.isFinite(d) ? '' : Z.isZone(p) && d < 0.3 ? 'Here' : nav.fmtDist(d);
+};
+// Where a route to a place ends. For a zone: its label point when you are already inside, otherwise the closest
+// walkable cell (by walking distance) at least 0.75 m in from its edge, so you arrive properly inside it.
+function goalOf(p, from) {
+  if (!Z.isZone(p) || !N.grid) return poiXZ(p);
+  const c = cellsOf(p), cells = c.deep.length ? c.deep : c.all;
+  if (!cells.length) return poiXZ(p);
+  if (Z.inPoly(p.polygon, ...from)) return poiXZ(p);
+  const k0 = nav.snap(N.grid, ...from);
+  const field = N.fieldAt && Math.hypot(from[0] - N.fieldAt[0], from[1] - N.fieldAt[1]) < 0.01 ? N.field : nav.distanceField(N.grid, k0);
+  let best = -1, bd = Infinity;
+  for (const k of cells) if (field[k] < bd) { bd = field[k]; best = k; }
+  return best < 0 ? poiXZ(p) : nav.centre(N.grid, best);
+}
 
 const YOU = 'Your location';
 function setStart(xz, label = YOU, reroute = true) {
@@ -1428,7 +1532,7 @@ function navigateTo(poi, focus = true) {
   if (!N.grid) return toast('This scan has no walkable map. Rebuild it with python -m roomkit.nav, then reload.', true);
   const from = walk.active ? [camera.position.x, camera.position.z] : N.start?.xz;
   if (!from) return;
-  const r = nav.route(N.grid, from, poiXZ(poi), { gap: poi.object ? OBJECT_GAP : 0, name: poi.name });
+  const r = nav.route(N.grid, from, goalOf(poi, from), { gap: poi.object ? OBJECT_GAP : 0, name: poi.name });
   N.dest = poi; N.arrived = false;
   clearRouteGraphics();
   N.route = r;
@@ -1601,42 +1705,54 @@ function flyToRoute(r) {
 // ---------------------------------------------------------------- place sheet
 const I = {
   x: icon('xs'), chev: icon('chevUp'), dir: icon('directions'), locate: icon('locate'), edit: icon('editL'), del: icon('delL'),
+  zone: icon('zoneL'),
 };
 const sheetHead = (title, sub = '', chip = '') => `<div class="vh">${chip}<div class="vt"><h2>${title}</h2>${sub ? `<p>${sub}</p>` : ''}</div>
   <div class="acts"><button class="ib collapse" aria-label="Collapse panel">${I.chev}</button><button class="ib x" aria-label="Close">${I.x}</button></div></div>`;
 function openCard(poi, focus) {
   N.sel = poi;
   N.pins.forEach((p) => p.element.classList.toggle('sel', p.userData.poi.id === poi.id));
+  const zone = Z.isZone(poi);
   // the sheet quotes the real route (string-pulled), the list uses the quicker grid distance field
-  const r = N.grid && N.fieldAt ? nav.route(N.grid, N.fieldAt, poiXZ(poi), { gap: poi.object ? OBJECT_GAP : 0 }) : null;
+  const inside = zone && N.fieldAt && Z.inPoly(poi.polygon, ...N.fieldAt);
+  const r = N.grid && N.fieldAt && !inside ? nav.route(N.grid, N.fieldAt, goalOf(poi, N.fieldAt), { gap: poi.object ? OBJECT_GAP : 0 }) : null;
   const d = r ? r.length : Infinity, saved = !poi.auto;
   const where = N.fieldFrom === 'you' ? 'you' : !N.fieldFrom || N.fieldFrom === YOU ? 'your location' : N.fieldFrom;
-  const meta = Number.isFinite(d) ? `<b class="num">${nav.fmtDist(d)}</b><span class="num">${nav.fmtEta(d / 1.2)} walk from ${esc(where)}</span>`
+  const meta = inside ? `<b>You are here</b><span>${esc(where === 'you' ? 'You are' : `${where[0].toUpperCase()}${where.slice(1)} is`)} inside this zone</span>`
+    : Number.isFinite(d) ? `<b class="num">${nav.fmtDist(d)}</b><span class="num">${nav.fmtEta(d / 1.2)} walk from ${esc(where)}</span>`
     : `<span>${N.grid ? `No walkable path from ${esc(where)}.` : 'This scan has no walkable map, so it can’t give directions.'}</span>`;
-  $('card').innerHTML = sheetHead(esc(poi.name), esc(catLabel(poi.category)), catChip(poi.category, 'lg')) + `<div class="vb">
+  const sub = zone ? `${esc(catLabel(poi.category))}<span class="zone-tag">Zone</span> <span class="num">${Z.fmtArea(Z.polyArea(poi.polygon))}</span>` : esc(catLabel(poi.category));
+  $('card').innerHTML = sheetHead(esc(poi.name), sub, catChip(poi.category, 'lg')) + `<div class="vb">
     <div class="place-meta">${meta}</div>
     ${poi.aliases?.length ? `<div class="aka">${poi.aliases.slice(0, 4).map((a) => `<span>${esc(a)}</span>`).join('')}</div>` : ''}
-    <div class="place-acts"><button class="btn primary lg" data-a="go" ${N.grid ? '' : 'disabled'}>${I.dir}Directions</button>
+    <div class="place-acts"><button class="btn primary lg" data-a="go" ${N.grid && !inside ? '' : 'disabled'}>${I.dir}Directions</button>
       <button class="btn lg" data-a="from" ${N.grid ? '' : 'disabled'} title="Start routes from here">${I.locate}Start here</button></div>
     <div class="place-foot"><button class="btn ghost sm" data-a="edit">${I.edit}Edit</button>${saved ? `<button class="btn ghost sm danger" data-a="del">${I.del}Delete</button>` : ''}</div>
   </div>`;
   if (sheetView !== 'place') setView('place');
-  if (focus) fly(new THREE.Vector3(poi.pos[0], Math.min(poi.pos[1], 1), poi.pos[2]), 6);
+  if (focus && zone) {
+    const b = Z.bounds(poi.polygon), span = Math.max(b.x1 - b.x0, b.z1 - b.z0);
+    fly(new THREE.Vector3((b.x0 + b.x1) / 2, 0, (b.z0 + b.z1) / 2), Math.max(7, span * 0.95 + 2) * frameFactor());
+  } else if (focus) fly(new THREE.Vector3(poi.pos[0], Math.min(poi.pos[1], 1), poi.pos[2]), 6);
 }
 function closeCard() {
   N.sel = null;
   N.pins.forEach((p) => p.element.classList.remove('sel'));
   setPlacing(false);
+  clearPending();
   if (sheetView === 'place') setView(N.route ? 'route' : 'home');
 }
 function editCard(poi) {
+  const zone = Z.isZone(poi), what = zone ? 'zone' : 'place';
   const cats = Object.entries(CATEGORIES).map(([k, [l]]) => `<option value="${k}" ${k === (poi.category || 'other') ? 'selected' : ''}>${l}</option>`).join('');
-  $('card').innerHTML = sheetHead(poi.id ? 'Edit place' : 'New place', poi.id ? esc(poi.name) : 'Name it so people can find it') + `<div class="vb">
+  const sub = poi.id ? esc(poi.name) : zone ? `${Z.fmtArea(Z.polyArea(poi.polygon))} outlined. Give it a name` : 'Name it so people can find it';
+  $('card').innerHTML = sheetHead(poi.id ? `Edit ${what}` : `New ${what}`, sub) + `<div class="vb">
     <form class="form" id="poiForm">
-      <label>Name <input class="input" name="name" required maxlength="60" value="${esc(poi.name || '')}" placeholder="e.g. Meeting room"></label>
+      <label>Name <input class="input" name="name" required maxlength="60" value="${esc(poi.name || '')}" placeholder="${zone ? 'e.g. Reception' : 'e.g. Meeting room'}"></label>
       <label>Category <select class="input" name="category">${cats}</select></label>
       <label><span>Other names <small>separated by commas</small></span><input class="input" name="aliases" value="${esc((poi.aliases || []).join(', '))}" placeholder="e.g. boardroom, conference room"></label>
-      <div class="acts"><button class="btn primary">Save place</button><button type="button" class="btn" data-a="cancel">Cancel</button></div>
+      ${zone && poi.id ? `<button type="button" class="btn sm" data-a="redraw">${I.zone}Redraw outline</button>` : ''}
+      <div class="acts"><button class="btn primary">Save ${what}</button><button type="button" class="btn" data-a="cancel">Cancel</button></div>
     </form></div>`;
   if (sheetView !== 'place') setView('place');
   const f = $('poiForm');
@@ -1645,10 +1761,12 @@ function editCard(poi) {
     e.preventDefault();
     const body = { id: poi.id, name: f.name.value, category: f.category.value, pos: poi.pos,
       aliases: f.aliases.value.split(',').map((a) => a.trim()).filter(Boolean) };
+    if (zone) Object.assign(body, { kind: 'zone', polygon: poi.polygon });
     try {
       const saved = await savePoi(currentScan, body);
       setPois(await fetchPois(currentScan));
       setPlacing(false);
+      clearPending();
       openCard(N.pois.find((p) => p.id === saved.id) || saved, false);
       toast(`Saved ${saved.name}.`);
     } catch (err) { toast(err.message, true); }
@@ -1659,11 +1777,12 @@ $('card').addEventListener('click', async (e) => {
   if (!a) return;
   const poi = N.sel;
   if (a.classList.contains('x')) return closeCard();
-  if (a.dataset.a === 'cancel') return poi?.id ? openCard(poi, false) : closeCard();
+  if (a.dataset.a === 'cancel') { clearPending(); return poi?.id ? openCard(N.pois.find((p) => p.id === poi.id) || poi, false) : closeCard(); }
   if (!poi) return;
   if (a.dataset.a === 'go') navigateTo(poi);
   if (a.dataset.a === 'from') { setStart(poiXZ(poi), poi.name); toast(`Routes now start from ${poi.name}.`); }
   if (a.dataset.a === 'edit') editCard(poi);
+  if (a.dataset.a === 'redraw') startDrawing(poi);
   if (a.dataset.a === 'del') {
     try {
       await deletePoi(currentScan, poi.id);
@@ -1684,6 +1803,7 @@ function setPlacing(on) {
 function startPlacing() {
   if (!currentScan) return;
   if (walk.active) walk.exit();
+  stopDrawing();
   setPlacing(true);
   if (sheetView === 'place') setView(N.route ? 'route' : 'home');
   toast('Click the floor where the place is. Esc cancels.');
@@ -1693,10 +1813,20 @@ $('addPlace2').onclick = startPlacing;
 const floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 let downAt = null;
 renderer.domElement.addEventListener('pointerdown', (e) => { downAt = [e.clientX, e.clientY]; });
-renderer.domElement.addEventListener('pointerup', (e) => {
-  if (!N.placing || !downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 5) return;
+const ndcOf = (cx, cy) => {
   const r = renderer.domElement.getBoundingClientRect();
-  ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera);
+  return new THREE.Vector2(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1);
+};
+renderer.domElement.addEventListener('pointerup', (e) => {
+  if (!downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 5) return;
+  if (D.on) return drawClick(e.clientX, e.clientY);
+  if (!N.placing) {
+    // a click on a zone's floor opens its sheet (not while walking: there a click walks to the spot)
+    const z = !walk.active && zoneAt(e.clientX, e.clientY);
+    if (z) openCard(z, true);
+    return;
+  }
+  ray.setFromCamera(ndcOf(e.clientX, e.clientY), camera);
   const targets = ['mesh', 'points', 'floor', 'objects'].map((k) => layers[k]).filter((g) => g.visible);
   const hit = ray.intersectObjects(targets, true).find((h) => !h.object.isLine);
   const p = hit ? hit.point : ray.ray.intersectPlane(floorPlane, new THREE.Vector3());
@@ -1706,11 +1836,168 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   editCard(poi);
 });
 
+// ---------------------------------------------------------------- zones: hover, click, drawing
+// The zone under a screen point: the smallest one whose floor region the ray meets (a room inside a hall wins).
+let hoverZone = null;
+function zoneAt(cx, cy) {
+  if (!N.zones.length || !layers.zones.visible) return null;
+  ray.setFromCamera(ndcOf(cx, cy), camera);
+  const p = ray.ray.intersectPlane(floorPlane, new THREE.Vector3());
+  if (!p || p.distanceTo(camera.position) > 60) return null;
+  let best = null, ba = Infinity;
+  for (const g of N.zones) {
+    const z = g.userData.zone;
+    if (Z.inPoly(z.polygon, p.x, p.z)) { const a = Z.polyArea(z.polygon); if (a < ba) { ba = a; best = z; } }
+  }
+  return best;
+}
+function setHoverZone(z) {
+  if (z === hoverZone) return;
+  hoverZone = z;
+  document.body.classList.toggle('zone-hover', !!z);
+  N.pins.forEach((p) => p.element.classList.toggle('hot', !!z && p.userData.poi === z));
+}
+renderer.domElement.addEventListener('pointermove', (e) => {
+  if (e.pointerType !== 'mouse' || e.buttons) return;
+  if (D.on) return drawMove(e.clientX, e.clientY);
+  setHoverZone(walk.active || N.placing ? null : zoneAt(e.clientX, e.clientY));
+});
+renderer.domElement.addEventListener('pointerleave', () => { setHoverZone(null); if (D.on) drawMove(null); });
+
+// Drawing a zone: click corners on the floor; click the first corner again, double-click or press Enter to close
+// the outline; Backspace undoes a corner, Esc cancels. Then the same name / category form as a place.
+const D = { on: false, pts: [], cursor: null, redraw: null, pending: null };
+const drawG = new THREE.Group();
+drawG.renderOrder = 8;
+scene.add(drawG);
+const drawLineMat = new THREE.MeshBasicMaterial({ color: 0x2563eb, transparent: true, opacity: 0.95, depthTest: false, side: THREE.DoubleSide });
+const drawPrevMat = new THREE.MeshBasicMaterial({ color: 0x2563eb, transparent: true, opacity: 0.45, depthTest: false, side: THREE.DoubleSide });
+const drawFillMat = new THREE.MeshBasicMaterial({ color: 0x2563eb, transparent: true, opacity: 0.12, depthTest: false, depthWrite: false, side: THREE.DoubleSide });
+const dotGeo = new THREE.CircleGeometry(1, 24).rotateX(-Math.PI / 2), dotRingGeo = new THREE.RingGeometry(0.62, 1, 24).rotateX(-Math.PI / 2);
+const dotFill = new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false }), dotRing = new THREE.MeshBasicMaterial({ color: 0x2563eb, depthTest: false });
+const drawY = 0.035;
+// a flat band from a to b, w metres wide, in screen-independent world units
+function bandSeg(a, b, w, mat) {
+  const dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz) || 1, nx = (-dz / L) * w / 2, nz = (dx / L) * w / 2;
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute([a[0] + nx, drawY, a[1] + nz, a[0] - nx, drawY, a[1] - nz,
+    b[0] + nx, drawY, b[1] + nz, b[0] - nx, drawY, b[1] - nz], 3));
+  g.setIndex([0, 1, 2, 1, 3, 2]);
+  const m = new THREE.Mesh(g, mat); m.renderOrder = 9;
+  return m;
+}
+function drawRender() {
+  for (const o of [...drawG.children]) { if (o.geometry !== dotGeo && o.geometry !== dotRingGeo) o.geometry.dispose(); drawG.remove(o); }
+  const pts = D.pending || D.pts, scale = THREE.MathUtils.clamp(camera.position.distanceTo(controls.target) / 45, 0.06, 0.4);
+  if (!pts.length) return;
+  const closing = !D.pending && D.cursor && nearFirst(D.cursor.screen);
+  const ring = D.pending ? [...pts, pts[0]] : D.cursor && !closing ? [...pts, D.cursor.xz] : closing ? [...pts, pts[0]] : pts;
+  const poly = D.pending ? pts : D.cursor && !closing ? [...pts, D.cursor.xz] : pts;
+  if (poly.length >= 3 && !Z.selfIntersects(poly)) {
+    const tris = THREE.ShapeUtils.triangulateShape(poly.map(([x, z]) => new THREE.Vector2(x, z)), []);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(poly.flatMap(([x, z]) => [x, drawY - 0.004, z]), 3));
+    g.setIndex(tris.flat());
+    const m = new THREE.Mesh(g, drawFillMat); m.renderOrder = 8; drawG.add(m);
+  }
+  for (let i = 1; i < ring.length; i++) {
+    const live = !D.pending && i === ring.length - 1 && D.cursor;
+    drawG.add(bandSeg(ring[i - 1], ring[i], scale * 0.35, live ? drawPrevMat : drawLineMat));
+  }
+  pts.forEach((p, i) => {
+    const r = scale * (i === 0 && closing ? 1.5 : 0.9);
+    const a = new THREE.Mesh(dotRingGeo, dotRing), b = new THREE.Mesh(dotGeo, dotFill);
+    a.scale.setScalar(r); b.scale.setScalar(r * 0.62);
+    a.position.set(p[0], drawY + 0.002, p[1]); b.position.set(p[0], drawY + 0.003, p[1]);
+    a.renderOrder = 10; b.renderOrder = 11;
+    drawG.add(a, b);
+  });
+}
+function floorPoint(cx, cy) {
+  ray.setFromCamera(ndcOf(cx, cy), camera);
+  const p = ray.ray.intersectPlane(floorPlane, new THREE.Vector3());
+  return p && p.distanceTo(camera.position) < 80 ? [+p.x.toFixed(3), +p.z.toFixed(3)] : null;
+}
+const toScreen = ([x, z]) => {
+  const v = new THREE.Vector3(x, 0, z).project(camera), r = renderer.domElement.getBoundingClientRect();
+  return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height];
+};
+const nearFirst = (scr) => D.pts.length >= 3 && Math.hypot(...toScreen(D.pts[0]).map((v, i) => v - scr[i])) < 14;
+function drawMove(cx, cy) {
+  if (cx == null) { D.cursor = null; return drawRender(); }
+  const xz = floorPoint(cx, cy);
+  D.cursor = xz ? { xz, screen: [cx, cy] } : null;
+  drawRender();
+}
+function drawClick(cx, cy) {
+  if (nearFirst([cx, cy])) return finishDrawing();
+  const xz = floorPoint(cx, cy);
+  if (!xz) return;
+  const last = D.pts[D.pts.length - 1];
+  if (last && Math.hypot(...toScreen(last).map((v, i) => v - [cx, cy][i])) < 8) return;   // second click of a double-click
+  D.pts.push(xz);
+  syncDrawBar(); drawRender();
+}
+function syncDrawBar() {
+  const n = D.pts.length;
+  $('drawMsg').textContent = n === 0 ? 'Click the floor to add corners' : n < 3 ? `${n} corner${n > 1 ? 's' : ''}, add ${3 - n} more`
+    : `${n} corners, ${Z.fmtArea(Z.polyArea(D.pts))}`;
+  $('drawSub').textContent = n < 3 ? 'Click around the edge of the area. Esc cancels.'
+    : small() ? 'Tap the first corner or Finish to close the outline.' : 'Click the first corner, double-click or press Enter to finish.';
+  $('drawUndo').disabled = !n; $('drawDone').disabled = n < 3;
+}
+function startDrawing(redraw = null) {
+  if (!currentScan) return;
+  if (walk.active) walk.exit();
+  setPlacing(false);
+  Object.assign(D, { on: true, pts: [], cursor: null, redraw, pending: null });
+  document.body.classList.add('drawing');
+  $('addZone').classList.add('on');
+  $('drawBar').hidden = false;
+  setHoverZone(null);
+  if (sheetView === 'place') setView(N.route ? 'route' : 'home');
+  if (small()) setSnap('peek');
+  syncDrawBar(); drawRender();
+}
+function stopDrawing(keep = false) {
+  D.on = false; D.cursor = null;
+  if (!keep) { D.pts = []; D.pending = null; }
+  document.body.classList.remove('drawing');
+  $('addZone').classList.remove('on');
+  $('drawBar').hidden = true;
+  drawRender();
+}
+function finishDrawing() {
+  const pts = D.pts.slice();
+  if (pts.length < 3) return toast('A zone needs at least 3 corners.', true);
+  if (Z.selfIntersects(pts)) return toast('The outline crosses itself. Undo a corner or redraw it going round the edge once.', true);
+  if (Z.polyArea(pts) < 0.25) return toast('That zone is too small. Draw it around the whole area.', true);
+  const [lx, lz] = Z.labelPoint(pts), base = D.redraw;
+  D.pending = pts;
+  stopDrawing(true);
+  const zone = { ...(base || { name: '', category: 'room', aliases: [] }), kind: 'zone', polygon: pts, pos: [+lx.toFixed(3), 0, +lz.toFixed(3)] };
+  N.sel = zone;
+  editCard(zone);
+}
+const clearPending = () => { if (D.on) return; D.pending = null; D.pts = []; D.redraw = null; drawRender(); };
+$('addZone').onclick = () => (D.on ? stopDrawing() : startDrawing());
+$('addZone2').onclick = () => startDrawing();
+$('drawUndo').onclick = () => { D.pts.pop(); syncDrawBar(); drawRender(); };
+$('drawDone').onclick = finishDrawing;
+$('drawCancel').onclick = () => stopDrawing();
+renderer.domElement.addEventListener('dblclick', (e) => { if (D.on) { e.stopImmediatePropagation(); finishDrawing(); } }, true);
+addEventListener('keydown', (e) => {
+  if (!D.on || e.target.closest?.('input, select, textarea')) return;
+  if (e.key === 'Enter') { e.preventDefault(); finishDrawing(); }
+  else if (e.key === 'Escape') { e.preventDefault(); stopDrawing(); }
+  else if (e.key === 'Backspace' || (e.key === 'z' && (e.ctrlKey || e.metaKey))) { e.preventDefault(); $('drawUndo').click(); }
+});
+
 // ---------------------------------------------------------------- places list + search
 function renderPlaces() {
   const list = [...N.pois].sort((a, b) => distTo(a) - distTo(b) || a.name.localeCompare(b.name));
   $('places').innerHTML = list.length ? list.map((p) => `<button class="row${N.route && N.dest?.id === p.id ? ' is-dest' : ''}" data-id="${esc(p.id)}">
-    ${catChip(p.category)}<span class="rt"><span class="pn">${esc(p.name)}</span><span class="pc">${esc(catLabel(p.category))}</span></span>
+    ${catChip(p.category)}<span class="rt"><span class="pn">${esc(p.name)}</span><span class="pc">${esc(catLabel(p.category))}${Z.isZone(p) ? ` zone, ${Z.fmtArea(Z.polyArea(p.polygon))}` : ''}</span></span>
     <span class="pd num">${distLabel(p)}</span></button>`).join('')
     : `<p class="note">${currentScan ? 'No places yet. Use Add place to mark one.' : ''}</p>`;
   $('navNote').textContent = !N.grid ? (currentScan ? 'This scan has no walkable map, so it can’t give directions.' : '')
@@ -1732,7 +2019,7 @@ function showResults() {
   results.hidden = !text;
   q.setAttribute('aria-expanded', String(!results.hidden));
   results.innerHTML = hits.length ? hits.map((h, i) => `<li role="option" data-i="${i}" class="${i ? '' : 'on'}" aria-selected="${!i}">${catChip(h.poi.category)}
-    <span class="rt"><span class="rn">${esc(h.poi.name)}</span><span class="rc">${esc(catLabel(h.poi.category))}</span></span>
+    <span class="rt"><span class="rn">${esc(h.poi.name)}</span><span class="rc">${esc(catLabel(h.poi.category))}${Z.isZone(h.poi) ? ' zone' : ''}</span></span>
     <span class="rd num">${Number.isFinite(h.dist) ? nav.fmtDist(h.dist) : ''}</span></li>`).join('')
     : `<li class="none">${N.pois.length ? `No places match “${esc(text)}”.` : 'This scan has no places yet.'}</li>`;
 }
@@ -1761,7 +2048,7 @@ results.addEventListener('pointerdown', (e) => { const li = e.target.closest('li
 addEventListener('keydown', (e) => {
   if (e.key === '/' && !e.target.closest?.('input, select, textarea')) { e.preventDefault(); walk.fp.unlock(); q.focus(); }
   if (e.code === 'KeyF' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !e.target.closest?.('input, select, textarea')
-    && currentScan && !N.placing) { e.preventDefault(); toggleWalk(); }
+    && currentScan && !N.placing && !D.on) { e.preventDefault(); toggleWalk(); }
   if (e.key === 'Escape' && N.placing) setPlacing(false);
   if (e.key === 'Escape' && !menu.hidden) closeMenu();
 });
@@ -1813,6 +2100,16 @@ function drawMap() {
   x.imageSmoothingEnabled = false;
   x.drawImage(N.mapBase, 0, 0, mm.width, mm.height);
   const dpr = devicePixelRatio;
+  // zones: a light tint of their colour, the selected / destination one outlined
+  if (layers.zones.visible) {
+    for (const g of N.zones) {
+      const z = g.userData.zone, c = catColor(z.category), on = N.sel?.id === z.id || (N.route && N.dest?.id === z.id);
+      x.beginPath(); z.polygon.forEach((p, i) => x[i ? 'lineTo' : 'moveTo'](...px(...p))); x.closePath();
+      x.globalAlpha = on ? 0.3 : 0.16; x.fillStyle = c; x.fill();
+      x.globalAlpha = on ? 0.9 : 0.45; x.strokeStyle = c; x.lineWidth = (on ? 1.5 : 1) * dpr; x.stroke();
+      x.globalAlpha = 1;
+    }
+  }
   if (N.route) {
     x.strokeStyle = '#2563eb'; x.lineWidth = 3 * dpr; x.lineJoin = x.lineCap = 'round';
     x.beginPath(); N.route.display.forEach((p, i) => x[i ? 'lineTo' : 'moveTo'](...px(...p))); x.stroke();
@@ -1821,9 +2118,9 @@ function drawMap() {
     x.beginPath(); x.arc(a, b, r * dpr, 0, 7); x.fillStyle = fill; x.fill();
     if (ring) { x.lineWidth = ring * dpr; x.strokeStyle = '#fff'; x.stroke(); }
   };
-  for (const p of N.pois) if (N.dest?.id !== p.id) dot(...px(p.pos[0], p.pos[2]), 2.4, '#94a3b8');
+  for (const p of N.pois) if (N.dest?.id !== p.id && !Z.isZone(p)) dot(...px(p.pos[0], p.pos[2]), 2.4, '#94a3b8');
   if (N.dest && N.route) {
-    const [a, b] = px(N.dest.pos[0], N.dest.pos[2]), z = 18 * dpr;
+    const [a, b] = Z.isZone(N.dest) ? px(...N.route.line[N.route.line.length - 1]) : px(N.dest.pos[0], N.dest.pos[2]), z = 18 * dpr;
     if (destPin.complete && destPin.naturalWidth) x.drawImage(destPin, a - z / 2, b - z * 0.9, z, z);   // tip on the spot
     else dot(a, b, 4.5, '#f04438', 1.5);
   }
@@ -1868,7 +2165,7 @@ function navFrame(dt) {
   goalRings[0].scale.setScalar(1 + pulse * 1.4); goalRings[0].material.opacity = 1 - pulse;
   goalRings[1].material.opacity = 0.9;
   // phones show names only near the focus point, so the zoomed-out view is not a pile of labels
-  fadePins(N.pins, walk.active ? camera.position : fadeFrom.copy(controls.target), ...(small() && !walk.active ? [3, 5.5] : []));
+  fadePins(N.pointPins, walk.active ? camera.position : fadeFrom.copy(controls.target), ...(small() && !walk.active ? [3, 5.5] : []));
   if (N.route && walk.active) {
     const { at, off } = progress(camera.position.x, camera.position.z);
     let i = 0; while (i < N.route.steps.length - 1 && N.route.steps[i + 1].at <= at + 0.3) i++;
@@ -1882,6 +2179,12 @@ function navFrame(dt) {
   } else if (!$('walkSign').hidden) $('walkSign').hidden = true;
   if (N.grid && N.start) trackField();
   if ((mapT += dt) > 0.1 || N.mapDirty) { mapT = 0; N.mapDirty = false; drawMap(); }
+  for (const g of N.zones) {
+    const z = g.userData.zone, hot = hoverZone === z;
+    const st = walk.active ? (hot || (N.route && N.dest?.id === z.id) ? 'faintHover' : 'faint')
+      : N.sel?.id === z.id ? 'sel' : hot ? 'hover' : N.route && N.dest?.id === z.id ? 'dest' : 'idle';
+    Z.lookZone(g, st, dt);
+  }
 }
 
 // ================================================================ sheet views, phone snap points, settings menu
