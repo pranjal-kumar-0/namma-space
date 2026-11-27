@@ -443,6 +443,25 @@
   @media (max-width: 1240px) and (min-width: 821px) {
     #drawBar { left: calc(var(--side) + 2 * var(--gap)); transform: none; }
   }
+
+  /* ---------- voice ---------- */
+  #micBtn { position: relative; }
+  #micBtn::before { content: ''; position: absolute; inset: 2px; border-radius: 50%; background: var(--danger); opacity: 0; transform: scale(.6);
+    transition: opacity var(--fast) var(--ease), transform var(--fast) var(--ease); }
+  #micBtn svg { position: relative; }
+  .search.listening .field { border-color: rgba(220, 38, 38, .45); box-shadow: 0 0 0 4px rgba(220, 38, 38, .12), var(--shadow); }
+  .search.listening #micBtn { color: #fff; }
+  .search.listening #micBtn::before { opacity: 1; transform: scale(1); animation: mic-pulse 1.4s var(--ease) infinite; }
+  @keyframes mic-pulse { 0% { box-shadow: 0 0 0 0 rgba(220, 38, 38, .45); } 100% { box-shadow: 0 0 0 12px rgba(220, 38, 38, 0); } }
+  .search.listening kbd, .search.listening #qClear { display: none !important; }
+  .search.listening input::placeholder { color: var(--danger); }
+  .listen-tag { display: none; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--danger); white-space: nowrap; }
+  .listen-tag i { display: inline-flex; gap: 2px; align-items: center; height: 14px; }
+  .listen-tag i b { width: 3px; height: 6px; border-radius: 2px; background: currentColor; animation: eq .9s ease-in-out infinite; }
+  .listen-tag i b:nth-child(2) { animation-delay: .15s; } .listen-tag i b:nth-child(3) { animation-delay: .3s; }
+  @keyframes eq { 50% { height: 14px; } }
+  .search.listening .listen-tag { display: inline-flex; }
+  .ib[aria-pressed=true] { color: var(--accent); background: var(--accent-soft); }
   /* ---------- tablets: keep the walk instruction clear of the left column ---------- */
   @media (max-width: 1240px) and (min-width: 821px) {
     #walkSign { left: calc(var(--side) + 2 * var(--gap)); transform: none; width: auto; right: calc(var(--gap) + 64px); max-width: 440px; }
@@ -525,8 +544,10 @@
         <i data-icon="searchL"></i>
         <input id="q" type="search" placeholder="Search places" autocomplete="off" spellcheck="false"
           role="combobox" aria-expanded="false" aria-controls="results" aria-label="Search places">
+        <span class="listen-tag" aria-hidden="true"><i><b></b><b></b><b></b></i>Listening</span>
         <kbd>/</kbd>
         <button class="ib" id="qClear" aria-label="Clear search"><i data-icon="xs"></i></button>
+        <button class="ib" id="micBtn" aria-label="Search by voice" title="Search by voice" hidden><i data-icon="micL"></i></button>
       </div>
       <ul id="results" class="float" role="listbox" hidden></ul>
     </div>
@@ -551,6 +572,7 @@
         <div class="vh">
           <div class="vt"><h2>Directions</h2><p id="routeTo"></p></div>
           <div class="acts">
+            <button class="ib" id="voiceBtn" aria-pressed="false" aria-label="Voice guidance" title="Voice guidance" hidden><i data-icon="muteL"></i></button>
             <button class="ib collapse" aria-label="Collapse panel"><i data-icon="chevUp"></i></button>
             <button class="ib" id="routeClose" aria-label="Close directions"><i data-icon="xs"></i></button>
           </div>
@@ -618,6 +640,7 @@
       <fieldset>
         <legend>Walking</legend>
         <label class="check">Head bob and run zoom <input type="checkbox" id="headBob" checked></label>
+        <label class="check" id="voiceRow" hidden>Voice guidance <input type="checkbox" id="voiceGuide"></label>
       </fieldset>
       <fieldset>
         <legend>Adjust</legend>
@@ -699,6 +722,7 @@ import { createFirstPerson, damp } from './fpcontrols.js';
 import { CATEGORIES, catChip, catColor, catIcon, catLabel, deletePoi, fadePins, fetchPois, makePin, makeSearch, savePoi } from './pois.js';
 import { SOLAR, hydrateIcons, icon } from './icons.js';
 import * as Z from './zones.js';
+import * as voice from './voice.js';
 hydrateIcons();
 
 const $ = (id) => document.getElementById(id);
@@ -1541,6 +1565,7 @@ function navigateTo(poi, focus = true) {
   if (!from) return;
   const r = nav.route(N.grid, from, goalOf(poi, from), { gap: poi.object ? OBJECT_GAP : 0, name: poi.name });
   stopPreview(false);
+  if (N.dest?.id !== poi.id) G.key = '';
   N.dest = poi; N.arrived = false;
   clearRouteGraphics();
   N.route = r;
@@ -1640,6 +1665,7 @@ $('routeClose').onclick = exitRoute;
 $('goBtn').onclick = () => {
   if (!N.route) return;
   const name = N.dest?.name, target = N.dest?.object ? N.dest.pos : null;
+  G.key = '';                               // voice guidance starts over
   if (!walk.active) {
     walk.go(N.route.line, () => arrive(name), target);
   } else {
@@ -1682,6 +1708,7 @@ function walkSign(i, at) {
     <span class="wd"><b class="num">${nav.fmtDist(left)}</b><span class="num">${N.arrived ? 'Arrived' : nav.fmtEta(left / 1.2)}</span></span>`;
   if (html !== signHtml) { signHtml = html; el.innerHTML = html; }
   el.hidden = false;
+  guide(i, at);
 }
 
 // ---------------------------------------------------------------- camera flights (~1 s, eased)
@@ -2135,6 +2162,97 @@ addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && N.placing) setPlacing(false);
   if (e.key === 'Escape' && !menu.hidden) closeMenu();
 });
+
+// ---------------------------------------------------------------- voice search
+// The mic in the search field listens for one phrase ("take me to the dustbin", "nearest fire extinguisher"),
+// shows what it heard in the field, picks the best match and opens directions to it.
+const listener = voice.createListener({
+  onStart: () => { searchBox.classList.add('listening'); q.value = ''; q.placeholder = 'Listening…'; results.hidden = true;
+    $('micBtn').setAttribute('aria-label', 'Stop listening'); },
+  onInterim: (text) => { q.value = text; searchBox.classList.toggle('has-text', !!text); },
+  onFinal: (text) => voiceSearch(text),
+  onEnd: (heard) => {
+    searchBox.classList.remove('listening'); q.placeholder = 'Search places';
+    $('micBtn').setAttribute('aria-label', 'Search by voice');
+    if (!heard && !q.value) searchBox.classList.remove('has-text');
+  },
+  onError: (code) => {
+    if (code === 'aborted') return;
+    toast(code === 'not-allowed' || code === 'service-not-allowed' ? 'Microphone access is blocked. Allow it in the browser to search by voice.'
+      : code === 'no-speech' ? 'Didn’t catch that. Tap the mic and say where you want to go.'
+      : code === 'network' ? 'Voice search needs a network connection.' : 'Voice search stopped. Try again.', true);
+  },
+});
+$('micBtn').hidden = !listener;
+$('micBtn').addEventListener('pointerdown', (e) => e.preventDefault());
+$('micBtn').onclick = () => {
+  if (!currentScan || !listener) return;
+  if (listener.active) return listener.stop();
+  walk.fp.unlock();
+  listener.start();
+};
+function voiceSearch(text) {
+  const { query, intent } = voice.parseVoice(text);
+  q.value = text;
+  searchBox.classList.add('has-text');
+  const best = query && N.search(query, distTo)[0];
+  if (!best) {
+    q.value = query || text;
+    showResults();
+    return toast(`Heard “${text}”, but no place matches “${query || text}”.`, true);
+  }
+  results.hidden = true; q.blur();
+  const p = best.poi;
+  if (N.grid && !(Z.isZone(p) && N.fieldAt && Z.inPoly(p.polygon, ...N.fieldAt) && !walk.active)) {
+    openCard(p, false);
+    navigateTo(p);
+    toast(`${intent === 'go' ? 'Directions' : 'Here’s the way'} to ${p.name}.`);
+  } else openCard(p, true);
+}
+q.addEventListener('input', () => { if (listener?.active) listener.stop(); });
+
+// ---------------------------------------------------------------- voice guidance
+// Off by default. When on, the next instruction is spoken while you walk a route (with Start or on your own):
+// what to do first, each turn about 3 m before it ("In 2 metres, bear left") and the arrival.
+const G = { on: false, said: new Set(), key: '' };
+function setGuide(on, announce = false) {
+  G.on = on && voice.canSpeak();
+  $('voiceGuide').checked = G.on;
+  const b = $('voiceBtn');
+  b.setAttribute('aria-pressed', String(G.on));
+  b.setAttribute('aria-label', G.on ? 'Voice guidance on' : 'Voice guidance off');
+  b.title = G.on ? 'Voice guidance on' : 'Voice guidance off';
+  b.innerHTML = icon(G.on ? 'speakerL' : 'muteL');
+  try { localStorage.setItem('room3d.voice', G.on ? '1' : '0'); } catch { /* private mode */ }
+  if (!G.on && voice.canSpeak()) speechSynthesis.cancel();
+  if (G.on && announce) voice.say('Voice guidance on', { interrupt: true });
+}
+$('voiceRow').hidden = $('voiceBtn').hidden = !voice.canSpeak();
+$('voiceGuide').onchange = () => setGuide($('voiceGuide').checked, true);
+$('voiceBtn').onclick = () => setGuide(!G.on, true);
+setGuide((() => { try { return localStorage.getItem('room3d.voice') === '1'; } catch { return false; } })());
+function speakOnce(key, text, interrupt = false) {
+  if (G.said.has(key)) return;
+  G.said.add(key);
+  voice.say(text, { interrupt });
+}
+// called every frame while walking a route; i = current step, at = metres along the route
+function guide(i, at) {
+  if (!G.on || !N.route) return;
+  const r = N.route, name = N.dest?.name || 'your destination', key = N.dest?.id || '';
+  if (key !== G.key) { G.key = key; G.said.clear(); }
+  if (N.arrived) return speakOnce('arrive', `You have arrived at ${name}`, true);
+  const next = r.steps[Math.min(i + 1, r.steps.length - 1)], to = Math.max(0, next.at - at);
+  const what = VERB[next.turn]?.toLowerCase() || '';
+  const id = `${next.turn}@${next.pos.map((v) => v.toFixed(1))}`;
+  if (!G.said.size) {
+    // the first instruction: how far to the first turn (or the goal)
+    G.said.add('start');
+    if (to > 2.5) return voice.say(next.turn === 'arrive' ? `Walk ${voice.spokenDist(to)} to ${name}` : `Walk ${voice.spokenDist(to)}, then ${what}`);
+  }
+  if (to <= 2.5 && next.turn !== 'arrive') speakOnce(id, to < 1 ? `${VERB[next.turn]} now` : `In ${voice.spokenDist(to)}, ${what}`);
+  else if (to <= 2.5 && next.turn === 'arrive' && to > 0.8) speakOnce(id, `${name} is ${voice.spokenDist(to)} ahead`);
+}
 
 // ---------------------------------------------------------------- walkable overlay + minimap
 function buildWalkable(g) {
