@@ -304,6 +304,8 @@ def load_pois(d: Path) -> list[dict]:
 
 
 def save_pois(d: Path, pois: list[dict]):
+    # once written the list is the user's: auto places become ordinary ones that can be edited and deleted
+    pois = [{k: v for k, v in p.items() if k != "auto"} for p in pois]
     tmp = d / "pois.json.tmp"
     tmp.write_text(json.dumps(pois, indent=1))
     tmp.replace(d / "pois.json")
@@ -327,7 +329,6 @@ def put_poi(job_id: str, poi: Poi):
                "category": re.sub(r"[^a-z]", "", poi.category.lower())[:20] or "other",
                "aliases": [a.strip()[:40] for a in poi.aliases if a.strip()][:10],
                "pos": [round(float(v), 3) for v in poi.pos]}
-        new.pop("auto", None)
         pois = [new if p is old else p for p in pois] if old else pois + [new]
         save_pois(d, pois)
     return new
