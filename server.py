@@ -6,6 +6,9 @@ Uploads are chunked (Cloudflare tunnels reject request bodies over 100 MB) and r
   POST /api/uploads                      {filename, size}  -> {id, received}
   PUT  /api/uploads/{id}?offset=N        raw chunk bytes   -> {received}
   POST /api/uploads/{id}/finish                            -> job
+Points of interest per scan (outputs/<id>/pois.json, auto doors + furniture until first saved):
+  GET /api/scans/{id}/pois   POST /api/scans/{id}/pois  {id?, name, category, aliases, pos}
+  DELETE /api/scans/{id}/pois/{poi_id}
 Jobs run one at a time in a worker thread. Job state lives in outputs/<id>/status.json,
 so queued/running jobs are picked up again after a restart.
 """
@@ -231,7 +234,8 @@ def get_job(job_id: str):
 
 RESULT_FILES = {"scene.json": "application/json", "points.bin": "application/octet-stream",
                 "points.ply": "application/octet-stream", "mesh.ply": "application/octet-stream",
-                "mesh.bin": "application/octet-stream", "model.glb": "model/gltf-binary", "mesh.jpg": "image/jpeg"}
+                "mesh.bin": "application/octet-stream", "model.glb": "model/gltf-binary", "mesh.jpg": "image/jpeg",
+                "nav.json": "application/json", "pois.json": "application/json"}
 
 
 @app.get("/results/{job_id}/{name}")
@@ -244,6 +248,100 @@ def result_file(job_id: str, name: str, download: int = 0):
     filename = f"{job_id}_{name}" if download else None
     return FileResponse(p, media_type=RESULT_FILES[name], filename=filename,
                         headers={"Cache-Control": "no-cache"})
+
+
+# --------------------------------------------------------------------------- points of interest
+
+CATEGORY_OF = {**dict.fromkeys(["sofa", "chair", "bench"], "seat"), "bed": "bed",
+               **dict.fromkeys(["table", "desk", "counter"], "table"),
+               **dict.fromkeys(["cabinet", "bookshelf"], "storage"),
+               **dict.fromkeys(["tv", "laptop", "keyboard"], "screen"),
+               **dict.fromkeys(["toilet", "sink", "bathtub"], "washroom"),
+               **dict.fromkeys(["refrigerator", "oven", "washing machine"], "kitchen"),
+               "door": "door"}
+pois_lock = threading.Lock()
+
+
+class Poi(BaseModel):
+    id: str | None = None
+    name: str
+    category: str = "other"
+    aliases: list[str] = []
+    pos: list[float]
+
+
+def scan_dir(job_id: str) -> Path:
+    if job_id not in jobs or not (OUTPUTS / job_id / "scene.json").exists():
+        raise HTTPException(404, "No such scan")
+    return OUTPUTS / job_id
+
+
+def auto_pois(d: Path) -> list[dict]:
+    """One per doorway in the walls, one per detected furniture box."""
+    sc = json.loads((d / "scene.json").read_text())
+    out = []
+    for w in sc["walls"]:
+        L = ((w["x2"] - w["x1"]) ** 2 + (w["z2"] - w["z1"]) ** 2) ** 0.5 or 1
+        for t0, t1 in w.get("openings") or []:
+            t = (t0 + t1) / 2 / L
+            out.append({"id": f"door-{len(out) + 1}", "name": f"Door {len(out) + 1}", "category": "door",
+                        "aliases": ["doorway", "entrance", "exit"], "auto": True,
+                        "pos": [round(w["x1"] + (w["x2"] - w["x1"]) * t, 3), 0.0,
+                                round(w["z1"] + (w["z2"] - w["z1"]) * t, 3)]})
+    seen: dict[str, int] = {}
+    for o in sc.get("objects", []):
+        n = seen[o["label"]] = seen.get(o["label"], 0) + 1
+        cx, cy, cz = o["center"]
+        out.append({"id": f"obj-{len(out) + 1}", "name": f"{o['label'].capitalize()}{f' {n}' if n > 1 else ''}",
+                    "category": CATEGORY_OF.get(o["label"], "other"), "aliases": [o["label"]], "auto": True,
+                    "object": True, "pos": [round(cx, 3), round(cy + o["size"][1] / 2, 3), round(cz, 3)]})
+    return out
+
+
+def load_pois(d: Path) -> list[dict]:
+    p = d / "pois.json"
+    return json.loads(p.read_text()) if p.exists() else auto_pois(d)
+
+
+def save_pois(d: Path, pois: list[dict]):
+    tmp = d / "pois.json.tmp"
+    tmp.write_text(json.dumps(pois, indent=1))
+    tmp.replace(d / "pois.json")
+
+
+@app.get("/api/scans/{job_id}/pois")
+def get_pois(job_id: str):
+    return load_pois(scan_dir(job_id))
+
+
+@app.post("/api/scans/{job_id}/pois")
+def put_poi(job_id: str, poi: Poi):
+    d = scan_dir(job_id)
+    name = poi.name.strip()[:60]
+    if not name or len(poi.pos) != 3:
+        raise HTTPException(400, "A place needs a name and a position.")
+    with pois_lock:
+        pois = load_pois(d)
+        old = next((p for p in pois if p["id"] == poi.id), None) if poi.id else None
+        new = {**(old or {}), "id": poi.id or uuid.uuid4().hex[:8], "name": name,
+               "category": re.sub(r"[^a-z]", "", poi.category.lower())[:20] or "other",
+               "aliases": [a.strip()[:40] for a in poi.aliases if a.strip()][:10],
+               "pos": [round(float(v), 3) for v in poi.pos]}
+        new.pop("auto", None)
+        pois = [new if p is old else p for p in pois] if old else pois + [new]
+        save_pois(d, pois)
+    return new
+
+
+@app.delete("/api/scans/{job_id}/pois/{poi_id}")
+def delete_poi(job_id: str, poi_id: str):
+    d = scan_dir(job_id)
+    with pois_lock:
+        pois = load_pois(d)
+        if not any(p["id"] == poi_id for p in pois):
+            raise HTTPException(404, "No such place")
+        save_pois(d, [p for p in pois if p["id"] != poi_id])
+    return {"ok": True}
 
 
 app.mount("/", StaticFiles(directory=ROOT / "web", html=True), name="web")
