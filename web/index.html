@@ -70,13 +70,13 @@
   .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
   .btn.primary:hover { background: var(--accent-2); border-color: var(--accent-2); }
   .btn.lg { height: 44px; font-size: 15px; }
-  .btn.ghost { border-color: transparent; background: none; color: var(--text-2); padding: 0 10px; height: 34px; font-weight: 500; }
+  .btn.ghost { border-color: transparent; background: none; color: #475569; padding: 0 10px; height: 34px; font-weight: 500; }
   .btn.ghost:hover { background: var(--hover); color: var(--text); }
   .btn.ghost.danger:hover { color: var(--danger); background: rgba(220, 38, 38, .06); }
   .btn.sm { height: 32px; padding: 0 12px; font-size: 13px; }
   .btn[disabled] { opacity: .45; pointer-events: none; }
   .ib { width: 32px; height: 32px; display: inline-grid; place-items: center; border: 0; border-radius: var(--r-sm); background: none;
-    color: var(--text-2); transition: background var(--fast) var(--ease), color var(--fast) var(--ease), transform var(--med) var(--ease); }
+    color: #475569; transition: background var(--fast) var(--ease), color var(--fast) var(--ease), transform var(--med) var(--ease); }
   .ib svg { width: 20px; height: 20px; }
   .ib:hover { background: var(--hover); color: var(--text); }
   .chip { --c: var(--text-2); width: 32px; height: 32px; border-radius: 50%; display: inline-grid; place-items: center; flex: none;
@@ -92,7 +92,7 @@
   .search .field { position: relative; display: flex; align-items: center; height: 48px; border-radius: 14px; padding: 0 8px 0 14px; gap: 10px;
     transition: box-shadow var(--fast) var(--ease), border-color var(--fast) var(--ease); }
   .search .field:focus-within { border-color: rgba(37, 99, 235, .45); box-shadow: 0 0 0 4px rgba(37, 99, 235, .12), var(--shadow); }
-  .search .field > svg { width: 20px; height: 20px; color: var(--text-3); }
+  .search .field > svg { width: 20px; height: 20px; color: var(--text-2); }
   .search input { flex: 1; min-width: 0; height: 100%; border: 0; background: none; font-size: 15px; padding: 0; }
   .search input:focus-visible { outline: none; }
   .search input::placeholder { color: var(--text-3); }
@@ -161,7 +161,7 @@
     min-width: 0; width: 100%; font-size: 14px; transition: border-color var(--fast), box-shadow var(--fast); }
   .input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(37, 99, 235, .15); outline: none; }
   select.input { appearance: none; padding-right: 34px; cursor: pointer;
-    background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' color='%2364748b'%3E%3Cpath fill='currentColor' d='M2 12C2 17.5228 6.47715 22 12 22C17.5228 22 22 17.5228 22 12C22 6.47715 17.5228 2 12 2C6.47715 2 2 6.47715 2 12Z' opacity='.5'/%3E%3Cpath fill='currentColor' d='M15.5303 11.0303C15.8232 10.7374 15.8232 10.2626 15.5303 9.96967C15.2374 9.67678 14.7626 9.67678 14.4697 9.96967L12 12.4393L9.53033 9.96967C9.23744 9.67678 8.76256 9.67678 8.46967 9.96967C8.17678 10.2626 8.17678 10.7374 8.46967 11.0303L11.4697 14.0303C11.7626 14.3232 12.2374 14.3232 12.5303 14.0303L15.5303 11.0303Z'/%3E%3C/svg%3E") no-repeat right 10px center / 18px; }
+    background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' color='%23475569'%3E%3Cpath fill='none' stroke='currentColor' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='M19 9L12 15L5 9'/%3E%3C/svg%3E") no-repeat right 12px center / 16px; }
   .form .acts { display: flex; gap: 8px; padding-top: 2px; }
   .form .acts .primary { flex: 1; }
 
@@ -201,7 +201,7 @@
   .rail { position: absolute; top: var(--gap); right: var(--gap); z-index: 9; display: flex; flex-direction: column; gap: 8px; }
   .group { display: flex; flex-direction: column; border-radius: var(--r-md); padding: 4px; gap: 2px; }
   .tool { position: relative; width: 36px; height: 36px; display: grid; place-items: center; border: 0; background: none;
-    border-radius: var(--r-sm); color: #334155; transition: background var(--fast) var(--ease), color var(--fast) var(--ease); }
+    border-radius: var(--r-sm); color: #1e293b; transition: background var(--fast) var(--ease), color var(--fast) var(--ease); }
   .tool svg { width: 20px; height: 20px; }
   .tool:hover { background: var(--hover); color: var(--text); }
   .tool.on { background: var(--accent); color: #fff; }
@@ -434,6 +434,10 @@
     body.walking .minimap { top: calc(var(--gap) + 80px); }
     #walkDock { left: var(--gap); right: var(--gap); bottom: calc(var(--sheet-h) + 12px); }
     body[data-snap=full] #walkDock { display: none; }
+    /* with the sheet half open the map above it is short: a compact button at the right edge keeps the route clear */
+    body[data-snap=half]:not(.walking) #walkDock { align-items: flex-end; bottom: calc(var(--sheet-h) + 10px); }
+    body[data-snap=half]:not(.walking) .walk-cta { width: auto; height: 44px; padding: 0 16px 0 12px; font-size: 15px; }
+    body[data-snap=half]:not(.walking) .walk-cta .wc { gap: 8px; }
     body:not(.walking) .walk-cta { width: 100%; max-width: 420px; height: 52px; justify-content: center; padding: 0 20px; }
     body:not(.walking) .walk-cta .wc-i { width: auto; height: auto; background: none; }
     body:not(.walking) .walk-cta kbd { display: none; }
@@ -467,11 +471,11 @@
   <div id="side">
     <div class="search" role="search">
       <div class="field float">
-        <i data-icon="search"></i>
+        <i data-icon="searchL"></i>
         <input id="q" type="search" placeholder="Search places" autocomplete="off" spellcheck="false"
           role="combobox" aria-expanded="false" aria-controls="results" aria-label="Search places">
         <kbd>/</kbd>
-        <button class="ib" id="qClear" aria-label="Clear search"><i data-icon="close"></i></button>
+        <button class="ib" id="qClear" aria-label="Clear search"><i data-icon="xs"></i></button>
       </div>
       <ul id="results" class="float" role="listbox" hidden></ul>
     </div>
@@ -481,11 +485,11 @@
       <div class="view" data-view="home">
         <div class="vh">
           <div class="vt"><h2 id="scanName">Room3D</h2><p id="scanMeta"></p></div>
-          <div class="acts"><button class="ib collapse" aria-label="Collapse panel"><i data-icon="collapse"></i></button></div>
+          <div class="acts"><button class="ib collapse" aria-label="Collapse panel"><i data-icon="chevUp"></i></button></div>
         </div>
         <div class="vb">
           <div class="sec"><span>Places</span><button class="btn ghost sm" id="addPlace2">
-            <i data-icon="add"></i>Add place</button></div>
+            <i data-icon="addL"></i>Add place</button></div>
           <div id="places"></div>
           <p class="note" id="navNote"></p>
         </div>
@@ -495,8 +499,8 @@
         <div class="vh">
           <div class="vt"><h2>Directions</h2><p id="routeTo"></p></div>
           <div class="acts">
-            <button class="ib collapse" aria-label="Collapse panel"><i data-icon="collapse"></i></button>
-            <button class="ib" id="routeClose" aria-label="Close directions"><i data-icon="close"></i></button>
+            <button class="ib collapse" aria-label="Collapse panel"><i data-icon="chevUp"></i></button>
+            <button class="ib" id="routeClose" aria-label="Close directions"><i data-icon="xs"></i></button>
           </div>
         </div>
         <div class="vb">
@@ -518,19 +522,19 @@
 
   <div class="rail">
     <div class="group float" id="tools" hidden>
-      <button class="tool" id="resetView" data-tip="Reset view" aria-label="Reset view"><i data-icon="reset"></i></button>
-      <button class="tool" id="topView" data-tip="Top view" aria-label="Top view"><i data-icon="top"></i></button>
-      <button class="tool" id="addPlace" data-tip="Add place" aria-label="Add place"><i data-icon="add"></i></button>
-      <button class="tool" id="tourBtn" data-tip="Replay the filmed walk" aria-label="Tour" hidden><i data-icon="tour"></i></button>
+      <button class="tool" id="resetView" data-tip="Reset view" aria-label="Reset view"><i data-icon="resetL"></i></button>
+      <button class="tool" id="topView" data-tip="Top view" aria-label="Top view"><i data-icon="topL"></i></button>
+      <button class="tool" id="addPlace" data-tip="Add place" aria-label="Add place"><i data-icon="addL"></i></button>
+      <button class="tool" id="tourBtn" data-tip="Replay the filmed walk" aria-label="Tour" hidden><i data-icon="tourL"></i></button>
     </div>
     <div class="group float">
-      <button class="tool" id="menuBtn" data-tip="Settings and scans" aria-label="Settings and scans" aria-expanded="false" aria-controls="menu"><i data-icon="settings"></i></button>
+      <button class="tool" id="menuBtn" data-tip="Settings and scans" aria-label="Settings and scans" aria-expanded="false" aria-controls="menu"><i data-icon="settingsL"></i></button>
     </div>
   </div>
 
   <div id="menu" class="float" hidden role="dialog" aria-label="Settings and scans">
     <div class="menu-h"><div class="brand"><i></i>Room3D</div>
-      <button class="ib" id="menuClose" aria-label="Close"><i data-icon="close"></i></button></div>
+      <button class="ib" id="menuClose" aria-label="Close"><i data-icon="xs"></i></button></div>
     <div class="seg" role="tablist">
       <button role="tab" aria-selected="true" data-tab="view">View</button>
       <button role="tab" aria-selected="false" data-tab="cuts">Furniture<span class="count" id="objCount"></span></button>
@@ -1579,16 +1583,24 @@ function flyStep() {
   controls.target.lerpVectors(flight.q0, flight.q1, e);
   if (t >= 1) flight = null;
 }
+// Frame a whole route. Never closer than MIN_FRAME metres, so a short route doesn't fill the screen with the
+// goal rings; on a phone with the sheet half open only the strip above it is visible, so stand further back.
+const MIN_FRAME = 9;
+function frameFactor() {
+  if (!small()) return 1;
+  const sh = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sheet-h')) || 0;
+  return THREE.MathUtils.clamp(innerHeight / Math.max(200, innerHeight - sh - 140), 1, 2.2);
+}
 function flyToRoute(r) {
   const xs = r.line.map((p) => p[0]), zs = r.line.map((p) => p[1]);
   const c = new THREE.Vector3((Math.min(...xs) + Math.max(...xs)) / 2, 0, (Math.min(...zs) + Math.max(...zs)) / 2);
   const span = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...zs) - Math.min(...zs), 3);
-  fly(c, span * 1.05 + 2, new THREE.Vector3(0.15, 1, 0.4));
+  fly(c, Math.max(MIN_FRAME, span * 1.05 + 2) * frameFactor(), new THREE.Vector3(0.15, 1, 0.4));
 }
 
 // ---------------------------------------------------------------- place sheet
 const I = {
-  x: icon('close'), chev: icon('collapse'), dir: icon('directions'), locate: icon('locate'), edit: icon('edit'), del: icon('del'),
+  x: icon('xs'), chev: icon('chevUp'), dir: icon('directions'), locate: icon('locate'), edit: icon('editL'), del: icon('delL'),
 };
 const sheetHead = (title, sub = '', chip = '') => `<div class="vh">${chip}<div class="vt"><h2>${title}</h2>${sub ? `<p>${sub}</p>` : ''}</div>
   <div class="acts"><button class="ib collapse" aria-label="Collapse panel">${I.chev}</button><button class="ib x" aria-label="Close">${I.x}</button></div></div>`;
