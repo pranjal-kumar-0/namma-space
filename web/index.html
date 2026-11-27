@@ -301,6 +301,8 @@
   .poi.sel.dest .pin { background: var(--dest); }
   .poi.sel.dest .pin i { color: var(--dest); }
   .poi.sel, .poi.dest { z-index: 5 !important; }
+  .poi .pin { transition: transform var(--fast) var(--ease), background var(--fast), color var(--fast), opacity var(--fast) var(--ease); }
+  .poi.under .pin { opacity: 0; pointer-events: none; }
   .tag { font: 500 11px/1 var(--font); color: var(--text); background: #fff; padding: 4px 6px; border-radius: 6px; white-space: nowrap;
     pointer-events: none; box-shadow: var(--shadow-sm); }
 
@@ -691,6 +693,22 @@ function shiftView(dt) {
   if (!viewShift.x && !viewShift.y) camera.clearViewOffset();
   else camera.setViewOffset(w, h, viewShift.x, viewShift.y, w, h);
 }
+// Pins never run under the floating panels (search, sheet, tools, minimap, walk button): a pin whose label would
+// touch one is hidden until it is clear again, the way map apps drop colliding labels.
+const PANELS = '.search .field, #results, #sheet, .rail .group, #menu, #mmWrap, #walkBtn, #walkHud:not(.fade), #walkSign';
+function clearPins() {
+  if (!N.pins.length) return;
+  const boxes = [];
+  for (const el of document.querySelectorAll(PANELS)) {
+    const r = el.getBoundingClientRect();
+    if (r.width && r.height) boxes.push(r);
+  }
+  for (const p of N.pins) {
+    const pin = p.element.firstChild, r = pin.getBoundingClientRect();
+    const hit = r.width > 0 && boxes.some((b) => r.right > b.left - 6 && r.left < b.right + 6 && r.bottom > b.top - 6 && r.top < b.bottom + 6);
+    p.element.classList.toggle('under', hit);
+  }
+}
 const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
   const dt = clock.getDelta();
@@ -704,6 +722,7 @@ renderer.setAnimationLoop(() => {
   marker.visible = !walk.active && $('showTarget').checked && !!currentScan;
   renderer.render(scene, camera);
   labelRenderer.render(scene, camera);
+  clearPins();
 });
 
 // ================================================================ first-person walk
@@ -1833,6 +1852,7 @@ function navFrame(dt) {
   const pulse = RM.matches ? 0.5 : (performance.now() / 1400) % 1;
   const hp = RM.matches ? 0 : (performance.now() / 2200) % 1;
   youMark.userData.halo.scale.setScalar(0.85 + hp * 0.45); youMark.userData.halo.material.opacity = 0.2 * (1 - hp) + 0.05;
+  if (youMark.visible) youMark.scale.setScalar(THREE.MathUtils.clamp(camera.position.distanceTo(youMark.position) / 14, 0.25, 1));
   goalRings[0].scale.setScalar(1 + pulse * 1.4); goalRings[0].material.opacity = 1 - pulse;
   goalRings[1].material.opacity = 0.9;
   // phones show names only near the focus point, so the zoomed-out view is not a pile of labels
