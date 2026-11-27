@@ -47,7 +47,7 @@
  {
   "id": "windows",
   "name": "Windows",
-  "category": "other",
+  "category": "window",
   "aliases": [
    "window",
    "window sill",
@@ -80,7 +80,7 @@
  {
   "id": "staircase",
   "name": "Staircase",
-  "category": "exit",
+  "category": "stairs",
   "aliases": [
    "stairs",
    "steps",
@@ -96,7 +96,7 @@
  {
   "id": "fire-extinguisher",
   "name": "Fire extinguisher",
-  "category": "info",
+  "category": "fire",
   "aliases": [
    "extinguisher",
    "fire",
@@ -113,7 +113,7 @@
  {
   "id": "dustbin",
   "name": "Dustbin",
-  "category": "other",
+  "category": "bin",
   "aliases": [
    "bin",
    "trash",

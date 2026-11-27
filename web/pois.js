@@ -2,24 +2,34 @@
 import Fuse from 'https://cdn.jsdelivr.net/npm/fuse.js@7.5.0/dist/fuse.mjs';
 import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 
-const ico = (d) => `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+// Line icons in one style (Lucide-like: 24 grid, 1.75 stroke, round caps). Each category has a label, an icon
+// and a colour for the dot behind the icon on pins and in lists.
+export const ico = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 export const CATEGORIES = {
-  room: ['Room', ico('<path d="M2 14V6l6-4 6 4v8zM6 14v-4h4v4"/>')],
-  door: ['Door', ico('<path d="M3 14h10M4 14V2h7v12M9 8.5v.5"/>')],
-  seat: ['Seating', ico('<path d="M3 9V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v4M2 9h12v3H2zM4 12v2m8-2v2"/>')],
-  table: ['Table / desk', ico('<path d="M2 5h12M4 5v8m8-8v8M4 9h8"/>')],
-  bed: ['Bed', ico('<path d="M2 13V4m0 6h12v3M2 10V7h4a2 2 0 0 1 2 2v1"/>')],
-  storage: ['Storage', ico('<rect x="3" y="2" width="10" height="12" rx="1"/><path d="M3 8h10M7 5h2m-2 6h2"/>')],
-  screen: ['Screen', ico('<rect x="2" y="3" width="12" height="8" rx="1"/><path d="M6 14h4M8 11v3"/>')],
-  washroom: ['Washroom', ico('<path d="M4 2v4m0 0a2 2 0 1 0 0 0M3 14V8h2v6m6-12v1m-2 2h4l-1 4v5h-2V9z"/>')],
-  kitchen: ['Kitchen', ico('<path d="M4 2v5a1.5 1.5 0 0 0 3 0V2M5.5 7v7M11 14V2c-1.5 1-2 3-2 5h2"/>')],
-  meeting: ['Meeting', ico('<circle cx="5" cy="5" r="2"/><circle cx="11" cy="5" r="2"/><path d="M1.5 13a3.5 3.5 0 0 1 7 0m-1 0a3.5 3.5 0 0 1 7 0"/>')],
-  exit: ['Exit', ico('<path d="M9 3H3v10h6M7 8h7m-2.5-2.5L14 8l-2.5 2.5"/>')],
-  info: ['Info', ico('<circle cx="8" cy="8" r="6"/><path d="M8 7.5V11M8 5v.2"/>')],
-  other: ['Place', ico('<path d="M8 14s-4.5-4.2-4.5-7.5a4.5 4.5 0 0 1 9 0C12.5 9.8 8 14 8 14z"/><circle cx="8" cy="6.5" r="1.5"/>')],
+  room: ['Room', ico('<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .7-1.5l7-6a2 2 0 0 1 2.6 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>'), '#6366f1'],
+  door: ['Door', ico('<path d="M13 4h3a2 2 0 0 1 2 2v14"/><path d="M2 20h3"/><path d="M13 20h9"/><path d="M10 12v.01"/><path d="M13 4.56v16.16a1 1 0 0 1-1.24.97L5 20V5.56a2 2 0 0 1 1.52-1.94l4-1A2 2 0 0 1 13 4.56z"/>'), '#0d9488'],
+  exit: ['Exit', ico('<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/>'), '#16a34a'],
+  stairs: ['Stairs', ico('<path d="M3 20h5v-5h5v-5h5V5h3"/>'), '#16a34a'],
+  seat: ['Seating', ico('<path d="M20 9V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v3"/><path d="M2 16a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-5a2 2 0 0 0-4 0v1.5a.5.5 0 0 1-.5.5h-11a.5.5 0 0 1-.5-.5V11a2 2 0 0 0-4 0z"/><path d="M4 18v2"/><path d="M20 18v2"/>'), '#d97706'],
+  table: ['Table or desk', ico('<path d="M3 8h18"/><path d="M5 8v12"/><path d="M19 8v12"/><path d="M5 13h14"/>'), '#d97706'],
+  bed: ['Bed', ico('<path d="M2 20v-8a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v8"/><path d="M4 10V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v4"/><path d="M12 4v6"/><path d="M2 18h20"/>'), '#d97706'],
+  storage: ['Storage', ico('<rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/>'), '#78716c'],
+  screen: ['Screen', ico('<rect width="20" height="14" x="2" y="3" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/>'), '#0ea5e9'],
+  washroom: ['Washroom', ico('<path d="M10 4 8 6"/><path d="M17 19v2"/><path d="M2 12h20"/><path d="M7 19v2"/><path d="M9 5 7.6 3.6A2.1 2.1 0 0 0 4 5v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/>'), '#0891b2'],
+  kitchen: ['Kitchen', ico('<path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3zm0 0v7"/>'), '#ea580c'],
+  meeting: ['Meeting room', ico('<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>'), '#8b5cf6'],
+  info: ['Information', ico('<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>'), '#2563eb'],
+  fire: ['Fire safety', ico('<path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.07-2.14-.22-4.05 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.15.43-2.29 1-3a2.5 2.5 0 0 0 2.5 2.5z"/>'), '#e11d48'],
+  bin: ['Bin', ico('<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><path d="M10 11v6"/><path d="M14 11v6"/>'), '#64748b'],
+  window: ['Window', ico('<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M12 3v18"/><path d="M3 12h18"/>'), '#0ea5e9'],
+  other: ['Place', ico('<path d="M20 10c0 5-5.54 10.19-7.4 11.8a1 1 0 0 1-1.2 0C9.54 20.19 4 15 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/>'), '#64748b'],
 };
-export const catLabel = (c) => (CATEGORIES[c] || CATEGORIES.other)[0];
-export const catIcon = (c) => (CATEGORIES[c] || CATEGORIES.other)[1];
+const cat = (c) => CATEGORIES[c] || CATEGORIES.other;
+export const catLabel = (c) => cat(c)[0];
+export const catIcon = (c) => cat(c)[1];
+export const catColor = (c) => cat(c)[2];
+// icon on a tinted round chip, as used in lists, search results and the place sheet
+export const catChip = (c, cls = '') => `<span class="chip ${cls}" style="--c:${catColor(c)}">${catIcon(c)}</span>`;
 
 // ---------------------------------------------------------------- server store
 const url = (scan, id = '') => `/api/scans/${encodeURIComponent(scan)}/pois${id ? '/' + encodeURIComponent(id) : ''}`;
@@ -37,7 +47,8 @@ export const deletePoi = (scan, id) => call(url(scan, id), { method: 'DELETE' })
 const SYNONYMS = [['sofa', 'couch', 'seat'], ['tv', 'screen', 'television', 'monitor'],
   ['wc', 'toilet', 'washroom', 'restroom', 'bathroom', 'loo'], ['meeting', 'conference', 'boardroom'],
   ['door', 'doorway', 'entrance', 'exit'], ['desk', 'table', 'workstation'], ['kitchen', 'pantry', 'cafeteria'],
-  ['cupboard', 'cabinet', 'storage', 'shelf']];
+  ['cupboard', 'cabinet', 'storage', 'shelf'], ['bin', 'dustbin', 'trash', 'garbage'],
+  ['stairs', 'staircase', 'steps'], ['fire', 'extinguisher']];
 const variants = (q) => {
   const words = q.split(/\s+/), out = new Set([q]);
   words.forEach((w, i) => SYNONYMS.find((s) => s.includes(w))?.forEach((alt) => out.add([...words.slice(0, i), alt, ...words.slice(i + 1)].join(' '))));
@@ -73,17 +84,24 @@ export function makeSearch(pois) {
 }
 
 // ---------------------------------------------------------------- pins
+// A pin is a zero-size anchor (positioned by CSS2DRenderer) holding the visible label, whose pointer tip sits
+// on the anchor. Classes on the anchor: sel (its sheet is open), dest (route destination), far (label hidden).
 export function makePin(poi, onClick) {
-  const el = document.createElement('button');
-  el.className = 'pin';
+  const el = document.createElement('div');
+  el.className = 'poi';
   el.dataset.cat = poi.category;
-  el.innerHTML = `${catIcon(poi.category)}<span></span>`;
-  el.lastChild.textContent = poi.name;
-  el.title = poi.name;
-  el.addEventListener('pointerdown', (e) => e.stopPropagation());
-  el.addEventListener('click', (e) => { e.stopPropagation(); onClick(poi); });
+  el.style.setProperty('--c', catColor(poi.category));
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'pin';
+  b.innerHTML = `<i>${catIcon(poi.category)}</i><span></span>`;
+  b.lastChild.textContent = poi.name;
+  b.setAttribute('aria-label', poi.name);
+  b.addEventListener('pointerdown', (e) => e.stopPropagation());
+  b.addEventListener('click', (e) => { e.stopPropagation(); onClick(poi); });
+  el.appendChild(b);
   const pin = new CSS2DObject(el);
-  pin.position.set(poi.pos[0], poi.pos[1] + (poi.object ? 0.15 : 1.1), poi.pos[2]);
+  pin.position.set(poi.pos[0], poi.pos[1] + (poi.object ? 0.15 : 0.9), poi.pos[2]);
   pin.userData.poi = poi;
   return pin;
 }
