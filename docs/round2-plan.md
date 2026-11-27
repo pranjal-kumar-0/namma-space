@@ -29,7 +29,7 @@ gets it, plus a CLI `python -m roomkit.nav outputs/<id>` that rebuilds it from `
 - Walls: rasterise wall segments as blocked, with `openings` cut out (seals LiDAR gaps).
 - Holes: binary_closing then fill holes, restricted to the room footprint.
 - Clearance: `distance_transform_edt` on free space. Walkable if clearance >= 0.25 m
-  (0.20 m inside doorway cells). Keep the largest connected component.
+  (0.15 m inside doorway cells, `DOOR_RADIUS`, by design: scanned door leaves often stand half open and narrow the gap). Keep the largest connected component.
 - Output `nav.json`: `{origin:[x0,z0], cell, w, h, radius, clearance: base64 uint8 (cm, 0 = blocked)}`.
 - Add `nav.json` and `pois.json` to `RESULT_FILES` in server.py.
 - Test: `tests/test_nav.py` builds a synthetic 2-room point set with a table in the middle and a door
