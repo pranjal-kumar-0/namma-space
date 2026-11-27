@@ -462,6 +462,20 @@
   @keyframes eq { 50% { height: 14px; } }
   .search.listening .listen-tag { display: inline-flex; }
   .ib[aria-pressed=true] { color: var(--accent); background: var(--accent-soft); }
+
+  /* ---------- share: QR popover ---------- */
+  #qrPop { position: fixed; z-index: 40; width: 288px; padding: 14px; border-radius: var(--r-lg); box-shadow: var(--shadow-lg);
+    animation: pop var(--fast) var(--ease); }
+  #qrPop .qh { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 10px; }
+  #qrPop .qh div { flex: 1; min-width: 0; }
+  #qrPop h3 { margin: 0; font-size: 15px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #qrPop p { margin: 2px 0 0; font-size: 12.5px; color: var(--text-2); }
+  #qrPop .qr { display: grid; place-items: center; padding: 12px; border: 1px solid var(--border); border-radius: var(--r-md); background: #fff; }
+  #qrPop .qr svg { width: 196px; height: 196px; }
+  #qrPop .ql { display: grid; gap: 8px; margin-top: 12px; }
+  #qrPop .ql input { height: 36px; font-size: 12.5px; color: var(--text-2); text-overflow: ellipsis; }
+  #qrPop .ql .btn { height: 40px; }
+
   /* ---------- tablets: keep the walk instruction clear of the left column ---------- */
   @media (max-width: 1240px) and (min-width: 821px) {
     #walkSign { left: calc(var(--side) + 2 * var(--gap)); transform: none; width: auto; right: calc(var(--gap) + 64px); max-width: 440px; }
@@ -508,6 +522,7 @@
     #drawBar .dt { flex: 1 1 100%; }
     #drawBar .ds { white-space: normal; }
     #drawBar .da { flex: 1; padding-left: 0; justify-content: flex-end; }
+    #qrPop { left: 12px !important; right: 12px; width: auto; top: auto !important; bottom: calc(var(--sheet-h) + 12px); }
     body:not(.walking) .walk-cta { width: 100%; max-width: 420px; height: 52px; justify-content: center; padding: 0 20px; }
     body:not(.walking) .walk-cta .wc-i { width: auto; height: auto; background: none; }
     body:not(.walking) .walk-cta kbd { display: none; }
@@ -685,6 +700,7 @@
       <button class="ib" id="drawCancel" aria-label="Cancel drawing"><i data-icon="xs"></i></button>
     </span>
   </div>
+  <div id="qrPop" class="float" hidden role="dialog" aria-label="Share place"></div>
 
   <div class="minimap float" id="mmWrap" hidden><canvas id="minimap" title="Click to set your location"></canvas></div>
 
@@ -1814,12 +1830,13 @@ for (const ev of ['keydown', 'pointerdown', 'wheel']) {
 // ---------------------------------------------------------------- place sheet
 const I = {
   x: icon('xs'), chev: icon('chevUp'), dir: icon('directions'), locate: icon('locate'), edit: icon('editL'), del: icon('delL'),
-  zone: icon('zoneL'),
+  qr: icon('qrL'), zone: icon('zoneL'),
 };
 const sheetHead = (title, sub = '', chip = '') => `<div class="vh">${chip}<div class="vt"><h2>${title}</h2>${sub ? `<p>${sub}</p>` : ''}</div>
   <div class="acts"><button class="ib collapse" aria-label="Collapse panel">${I.chev}</button><button class="ib x" aria-label="Close">${I.x}</button></div></div>`;
 function openCard(poi, focus) {
   N.sel = poi;
+  if (qrFor !== poi.id) closeQr();
   N.pins.forEach((p) => p.element.classList.toggle('sel', p.userData.poi.id === poi.id));
   const zone = Z.isZone(poi);
   // the sheet quotes the real route (string-pulled), the list uses the quicker grid distance field
@@ -1836,7 +1853,7 @@ function openCard(poi, focus) {
     ${poi.aliases?.length ? `<div class="aka">${poi.aliases.slice(0, 4).map((a) => `<span>${esc(a)}</span>`).join('')}</div>` : ''}
     <div class="place-acts"><button class="btn primary lg" data-a="go" ${N.grid && !inside ? '' : 'disabled'}>${I.dir}Directions</button>
       <button class="btn lg" data-a="from" ${N.grid ? '' : 'disabled'} title="Start routes from here">${I.locate}Start here</button></div>
-    <div class="place-foot"><button class="btn ghost sm" data-a="edit">${I.edit}Edit</button>${saved ? `<button class="btn ghost sm danger" data-a="del">${I.del}Delete</button>` : ''}</div>
+    <div class="place-foot"><button class="btn ghost sm" data-a="share" aria-haspopup="dialog">${I.qr}Share</button><button class="btn ghost sm" data-a="edit">${I.edit}Edit</button>${saved ? `<button class="btn ghost sm danger" data-a="del">${I.del}Delete</button>` : ''}</div>
   </div>`;
   if (sheetView !== 'place') setView('place');
   if (focus && zone) {
@@ -1846,6 +1863,7 @@ function openCard(poi, focus) {
 }
 function closeCard() {
   N.sel = null;
+  closeQr();
   N.pins.forEach((p) => p.element.classList.remove('sel'));
   setPlacing(false);
   clearPending();
@@ -1853,6 +1871,7 @@ function closeCard() {
 }
 function editCard(poi) {
   const zone = Z.isZone(poi), what = zone ? 'zone' : 'place';
+  closeQr();
   const cats = Object.entries(CATEGORIES).map(([k, [l]]) => `<option value="${k}" ${k === (poi.category || 'other') ? 'selected' : ''}>${l}</option>`).join('');
   const sub = poi.id ? esc(poi.name) : zone ? `${Z.fmtArea(Z.polyArea(poi.polygon))} outlined. Give it a name` : 'Name it so people can find it';
   $('card').innerHTML = sheetHead(poi.id ? `Edit ${what}` : `New ${what}`, sub) + `<div class="vb">
@@ -1892,6 +1911,7 @@ $('card').addEventListener('click', async (e) => {
   if (a.dataset.a === 'from') { setStart(poiXZ(poi), poi.name); toast(`Routes now start from ${poi.name}.`); }
   if (a.dataset.a === 'edit') editCard(poi);
   if (a.dataset.a === 'redraw') startDrawing(poi);
+  if (a.dataset.a === 'share') toggleQr(poi, a);
   if (a.dataset.a === 'del') {
     try {
       await deletePoi(currentScan, poi.id);
@@ -1902,6 +1922,61 @@ $('card').addEventListener('click', async (e) => {
     } catch (err) { toast(err.message, true); }
   }
 });
+
+// ---------------------------------------------------------------- share: QR code for a place's deep link
+// The link opens this scan, finds the place by name and draws the route to it (see deepLink).
+const QR_LIB = 'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/+esm';
+let qrLib = null, qrFor = null;
+const placeLink = (poi) => `${location.origin}${location.pathname}?q=${encodeURIComponent(poi.name)}&go=1#${encodeURIComponent(currentScan)}`;
+function qrSvg(qrcode, text) {
+  const qr = qrcode(0, 'M');
+  qr.addData(text, 'Byte');
+  qr.make();
+  const n = qr.getModuleCount(), q = 2;          // quiet zone in modules (the card padding adds the rest)
+  let d = '';
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) d += `M${c + q} ${r + q}h1v1h-1z`;
+  return `<svg viewBox="0 0 ${n + 2 * q} ${n + 2 * q}" shape-rendering="crispEdges" role="img" aria-label="QR code"><rect width="100%" height="100%" fill="#fff"/><path d="${d}" fill="#0f172a"/></svg>`;
+}
+async function toggleQr(poi, btn) {
+  const pop = $('qrPop');
+  if (!pop.hidden && qrFor === poi.id) return closeQr();
+  qrFor = poi.id;
+  const link = placeLink(poi);
+  pop.innerHTML = `<div class="qh"><div><h3>${esc(poi.name)}</h3><p>Scan to get directions on your phone</p></div>
+    <button class="ib" data-q="close" aria-label="Close">${I.x}</button></div>
+    <div class="qr" id="qrBox"><div class="spin"></div></div>
+    <div class="ql"><input class="input" readonly value="${esc(link)}" aria-label="Link to ${esc(poi.name)}" title="${esc(link)}">
+      <button class="btn primary" data-q="copy">${icon('copy')}<span>Copy link</span></button></div>`;
+  pop.hidden = false;
+  placeQr(btn);
+  try {
+    qrLib ??= (await import(QR_LIB)).default;
+    if (qrFor === poi.id) $('qrBox').innerHTML = qrSvg(qrLib, link);
+  } catch {
+    if (qrFor === poi.id) $('qrBox').innerHTML = '<p class="note">The QR code couldn’t load. Copy the link instead.</p>';
+  }
+}
+function placeQr(btn) {
+  const pop = $('qrPop'), r = btn.getBoundingClientRect(), w = pop.offsetWidth, h = pop.offsetHeight;
+  if (small()) { pop.style.left = ''; pop.style.top = ''; return; }
+  // beside the sheet, level with the button, kept on screen
+  pop.style.left = `${Math.round($('sheet').getBoundingClientRect().right + 12)}px`;
+  pop.style.top = `${Math.round(Math.max(16, Math.min(innerHeight - h - 16, r.bottom - h)))}px`;
+  void w;
+}
+function closeQr() { $('qrPop').hidden = true; qrFor = null; }
+$('qrPop').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-q]');
+  if (!b) return;
+  if (b.dataset.q === 'close') return closeQr();
+  const input = $('qrPop').querySelector('input');
+  try { await navigator.clipboard.writeText(input.value); }
+  catch { input.select(); document.execCommand('copy'); }
+  b.lastChild.textContent = 'Copied';
+  setTimeout(() => { if (b.isConnected) b.lastChild.textContent = 'Copy link'; }, 1600);
+});
+addEventListener('pointerdown', (e) => { if (!$('qrPop').hidden && !e.target.closest?.('#qrPop, [data-a=share]')) closeQr(); });
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('qrPop').hidden) closeQr(); });
 
 // ---------------------------------------------------------------- add-place mode: click the model to drop a pin
 function setPlacing(on) {
