@@ -110,22 +110,23 @@ outputs/           reconstructions (created on run)
 Every scan gets a walkable floor grid at import time, and you can tag places in it, search them and get
 walking directions that go around walls and furniture.
 
-**Tag a place.** Press **+ Place** (or **+ Add place** in the Navigate tab), click the floor or the object
+**Tag a place.** Press **Add place** (the pin-plus button on the right, or **Add place** above the places list), click the floor or the object
 in the model, then type a name, pick a category and add any other names it goes by ("bin, trash").
-Click a pin to open its card: **Navigate**, **Start here**, **Edit**, **Delete**. Until a scan's places
+Click a pin to open its sheet: **Directions**, **Start here**, **Edit**, **Delete**. Until a scan's places
 are first edited, it shows generated ones: one per doorway in the walls and one per detected furniture box.
 
-**Search.** Type in the top bar (or press `/`). Matching is fuzzy on names, categories and aliases, with
+**Search.** Type in the search field at the top left (or press `/`). Matching is fuzzy on names, categories and aliases, with
 synonyms (sofa = couch, wc = toilet = restroom, door = entrance = exit, desk = table, ...). Start with
 `nearest` ("nearest door") to rank matches by walking distance instead of by text match. Choosing a
-result flies the camera there and opens its card. Searches can be shared as links:
+result flies the camera there and opens its sheet. Searches can be shared as links:
 `/?q=dustbin&go=1&from=side%20door` runs the search, sets the start point and draws the route.
 
-**Navigate and Go.** **Navigate** draws the route on the floor with the distance, walking time and
-turn-by-turn steps in the Navigate tab. Routes to an object stop about half a metre in front of it.
-**Go** walks you along it in first person, and you can look around while it walks. Walk off the path
+**Directions and Start.** **Directions** draws the route on the floor and opens the directions sheet with
+the distance, walking time and turn-by-turn steps. Routes to an object stop about half a metre in front of it.
+**Start** walks you along it in first person, with a live instruction card at the top ("Turn left in 2 m"),
+and you can look around while it walks. Walk off the path
 with `W A S D` and the route is recalculated from where you stand. Click the minimap to move the start
-point. The **Walkable area** toggle in the View tab shows the grid the routes are planned on.
+point. The **Walkable area** switch in the settings menu (bottom button on the right) shows the grid the routes are planned on.
 
 **How it works.** `roomkit/nav.py` rasterises the scan at 5 cm: floor cells from points near floor height,
 obstacles from anything between 0.15 m and 1.9 m, and detected walls drawn in solid except where they
