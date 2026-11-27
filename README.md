@@ -53,7 +53,11 @@ path), and press **Walk** to drop into first-person free-roam:
 
 - `W A S D` / arrow keys to move, **drag the mouse** to look around
 - `Space` / `Ctrl` to change height, `Esc` to exit
-- walls block you, but you can step out of the room through doorways and gaps
+- walls and furniture block you, but you can step out of the room through doorways and gaps
+
+For video scans, **Tour** replays the path the camera took while filming. On first load the viewer opens
+the demo scan `default_model`, a Polycam LiDAR mesh imported from `tests/data/31_10_2026.glb`
+(`.venv/bin/python pipeline.py tests/data/31_10_2026.glb -o outputs/default_model`).
 
 ## 5. Outputs
 
@@ -64,6 +68,9 @@ Each run writes to `outputs/<name>/`:
 | `scene.json` | walls, furniture boxes, camera path, floor extent, ceiling height, in metres (Y-up, floor at `y = 0`) |
 | `points.ply` | colour point cloud, opens in MeshLab / CloudCompare |
 | `points.bin` | the same cloud packed for the web viewer |
+| `model.glb` | textured mesh, for imported Polycam `.glb` scans |
+| `nav.json` | walkable floor grid used for navigation (see below) |
+| `pois.json` | the scan's places (points of interest), written when you add or edit one |
 
 ## 6. Capture SOP (summary)
 
@@ -79,10 +86,75 @@ abstract.
 pipeline.py        CLI entry point (reconstruct a video)
 server.py          local web app (upload + viewer)
 roomkit/           pipeline stages: frames, sfm, depth, fusion, align, walls, furniture, export
-web/               the Three.js viewer
-tests/data/        sample videos
+roomkit/nav.py     walkable floor grid (nav.json) from the scan's points and walls
+web/               the Three.js viewer (index.html)
+web/nav.js         A*, path smoothing and turn-by-turn steps over nav.json (no dependencies)
+web/pois.js        place categories, fuzzy search (Fuse.js) and the pins drawn in the scene
+tests/data/        sample videos, the demo .glb scan and its places (default_model_pois.json)
+tests/test_nav.py  nav grid test on a synthetic two-room scan
 docs/              technical abstract (PDF + HTML)
 outputs/           reconstructions (created on run)
+```
+
+## 8. Round 2: places, search and navigation
+
+Every scan gets a walkable floor grid at import time, and you can tag places in it, search them and get
+walking directions that go around walls and furniture.
+
+**Tag a place.** Press **+ Place** (or **+ Add place** in the Navigate tab), click the floor or the object
+in the model, then type a name, pick a category and add any other names it goes by ("bin, trash").
+Click a pin to open its card: **Navigate**, **Start here**, **Edit**, **Delete**. Until a scan's places
+are first edited, it shows generated ones: one per doorway in the walls and one per detected furniture box.
+
+**Search.** Type in the top bar (or press `/`). Matching is fuzzy on names, categories and aliases, with
+synonyms (sofa = couch, wc = toilet = restroom, door = entrance = exit, desk = table, ...). Start with
+`nearest` ("nearest door") to rank matches by walking distance instead of by text match. Choosing a
+result flies the camera there and opens its card. Searches can be shared as links:
+`/?q=dustbin&go=1&from=side%20door` runs the search, sets the start point and draws the route.
+
+**Navigate and Go.** **Navigate** draws the route on the floor with the distance, walking time and
+turn-by-turn steps in the Navigate tab. Routes to an object stop about half a metre in front of it.
+**Go** walks you along it in first person. Walk off the path with `W A S D` and the route is
+recalculated from where you stand. Click the minimap to move the start point. The **Walkable area**
+toggle in the View tab shows the grid the routes are planned on.
+
+**How it works.** `roomkit/nav.py` rasterises the scan at 5 cm: floor cells from points near floor height,
+obstacles from anything between 0.15 m and 1.9 m, and detected walls drawn in solid except where they
+have doorways. A distance transform gives each free cell its clearance, so a cell is walkable when the
+nearest obstacle is at least 0.25 m away (0.15 m in doorways), and only the largest connected area is
+kept. In the browser, `web/nav.js` runs A* (8-connected, octile heuristic, no corner cutting) with
+a step cost of `length × (1 + 0.3 m / clearance)` so routes keep to the middle of gaps. It then
+string-pulls the cell path into straight legs and smooths it for display. On the 251 × 362 demo grid
+the longest route takes about 20 ms.
+
+`nav.json` format:
+
+```json
+{"origin": [x0, z0], "cell": 0.05, "w": 251, "h": 362, "radius": 0.25, "walkable": 52165,
+ "clearance": "<base64 uint8, w*h cells, row-major with rows along +z: clearance in cm, 0 = blocked>"}
+```
+
+Cell `(i, j)` covers `x0 + i*cell .. x0 + (i+1)*cell` and `z0 + j*cell .. z0 + (j+1)*cell`.
+
+Places API (stored in `outputs/<id>/pois.json` as `[{id, name, category, aliases, pos: [x, y, z]}]`):
+
+```
+GET    /api/scans/<id>/pois            list (generated doors/furniture until first saved)
+POST   /api/scans/<id>/pois            create or update {id?, name, category, aliases, pos}
+DELETE /api/scans/<id>/pois/<poi_id>
+```
+
+Scans made before Round 2 have no `nav.json`. Rebuild it from their `points.bin` and `scene.json`:
+
+```bash
+.venv/bin/python -m roomkit.nav outputs/<id>
+```
+
+The demo places for `default_model` are kept in `tests/data/default_model_pois.json`. To restore them,
+copy that file to `outputs/default_model/pois.json`. Test the nav grid with:
+
+```bash
+.venv/bin/python tests/test_nav.py
 ```
 
 ## LiDAR scans (Polycam)
