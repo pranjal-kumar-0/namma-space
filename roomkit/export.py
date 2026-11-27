@@ -3,6 +3,7 @@ from pathlib import Path
 
 import numpy as np
 
+from .nav import build_nav
 from .walls import find_openings
 
 
@@ -47,4 +48,5 @@ def write_outputs(out: Path, P, C, walls, ceiling, boxes, cams, room_yaw) -> dic
         "cameras": cams,
     }
     (out / "scene.json").write_text(json.dumps(scene, indent=1))
+    (out / "nav.json").write_text(json.dumps(build_nav(P, walls, ceiling, scene["floor_extent"])))
     return scene
