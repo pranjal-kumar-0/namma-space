@@ -1,0 +1,131 @@
+[
+ {
+  "id": "main-door",
+  "name": "Main door",
+  "category": "door",
+  "aliases": [
+   "entrance",
+   "exit",
+   "glass door",
+   "hall door"
+  ],
+  "pos": [
+   0.741,
+   0.0,
+   -4.391
+  ]
+ },
+ {
+  "id": "side-door",
+  "name": "Side door",
+  "category": "door",
+  "aliases": [
+   "wooden door",
+   "back door"
+  ],
+  "pos": [
+   -2.45,
+   0.0,
+   -2.05
+  ]
+ },
+ {
+  "id": "main-hall",
+  "name": "Main hall",
+  "category": "room",
+  "aliases": [
+   "office",
+   "open floor",
+   "workspace"
+  ],
+  "pos": [
+   0.0,
+   0.0,
+   2.0
+  ]
+ },
+ {
+  "id": "windows",
+  "name": "Windows",
+  "category": "other",
+  "aliases": [
+   "window",
+   "window sill",
+   "view",
+   "south wall"
+  ],
+  "object": true,
+  "pos": [
+   0.0,
+   0.9,
+   7.55
+  ]
+ },
+ {
+  "id": "corridor",
+  "name": "Corridor",
+  "category": "room",
+  "aliases": [
+   "lobby",
+   "passage",
+   "hallway",
+   "lift lobby"
+  ],
+  "pos": [
+   -1.5,
+   0.0,
+   -6.2
+  ]
+ },
+ {
+  "id": "staircase",
+  "name": "Staircase",
+  "category": "exit",
+  "aliases": [
+   "stairs",
+   "steps",
+   "railing",
+   "stairwell"
+  ],
+  "pos": [
+   1.6,
+   0.0,
+   -7.1
+  ]
+ },
+ {
+  "id": "fire-extinguisher",
+  "name": "Fire extinguisher",
+  "category": "info",
+  "aliases": [
+   "extinguisher",
+   "fire",
+   "safety",
+   "emergency"
+  ],
+  "object": true,
+  "pos": [
+   3.35,
+   1.2,
+   -7.55
+  ]
+ },
+ {
+  "id": "dustbin",
+  "name": "Dustbin",
+  "category": "other",
+  "aliases": [
+   "bin",
+   "trash",
+   "garbage",
+   "waste",
+   "dustbin"
+  ],
+  "object": true,
+  "pos": [
+   3.85,
+   0.45,
+   -7.3
+  ]
+ }
+]
