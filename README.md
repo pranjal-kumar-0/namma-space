@@ -16,7 +16,9 @@ The method and the capture SOP are written up in [`Room3D_Technical_Abstract.pdf
 - ~4 GB RAM free; no GPU needed
 
 On first run the depth and segmentation models (Depth-Anything-V2 metric-indoor, YOLOE) are downloaded
-automatically into `models/`.
+automatically into `models/`. Voice search in browsers without working speech recognition uses
+`openai/whisper-tiny.en` (~150 MB), downloaded into `models/` on the first voice request; fetch it ahead of
+time with `.venv/bin/python -m roomkit.asr`.
 
 ## 2. Setup
 
@@ -103,9 +105,11 @@ web/pois.js        place categories, fuzzy search (Fuse.js) and the pins drawn i
 web/zones.js       zones: polygon helpers, the tinted floor regions and their name labels
 web/voice.js       voice search phrase parsing, speech recognition and spoken guidance
 roomkit/zones.py   zone outline validation used by the places API
+roomkit/asr.py     speech to text (Whisper tiny) for the voice search fallback
 tests/data/        sample videos, the demo .glb scan and its places (default_model_pois.json)
 tests/test_nav.py  nav grid test on a synthetic two-room scan
 tests/test_zones.py  zone outline validation and the places API accepting / rejecting zones
+tests/test_transcribe.py  /api/transcribe on a spoken clip, parsed to the query "dustbin"
 docs/              technical abstract (PDF + HTML)
 outputs/           reconstructions (created on run)
 ```
@@ -137,11 +141,14 @@ synonyms (sofa = couch, wc = toilet = restroom, door = entrance = exit, desk = t
 result flies the camera there and opens its sheet. Searches can be shared as links:
 `/?q=dustbin&go=1&from=side%20door` runs the search, sets the start point and draws the route.
 
-**Voice search.** Where the browser has speech recognition (Chrome, Edge, Safari) a mic button sits in the
-search field. Tap it and say where you want to go: "take me to the dustbin", "where is the main door",
+**Voice search.** A mic button sits in the search field. Tap it and say where you want to go: "take me to the dustbin", "where is the main door",
 "nearest fire extinguisher", "navigate to corridor". The field shows what it heard, the best match is
 picked and its directions open. The parser (`web/voice.js`) strips the lead-in ("take me to", "how do I get
-to", "where is", "please"...) and keeps "nearest" so the match is ranked by walking distance.
+to", "where is", "please"...) and keeps "nearest" so the match is ranked by walking distance. Chrome, Edge and Safari recognise speech in the
+browser. Where that is missing (Firefox) or blocked (Brave), the page records the phrase instead (it stops
+after ~1.2 s of silence, 6 s, or a second tap) and `POST /api/transcribe` turns it into text on the server
+with Whisper tiny (`roomkit/asr.py`, ~0.3 s for a 3 s clip on a laptop CPU). After one failure the page uses
+recording for the rest of the session.
 
 **Share a place.** **Share** on a place's sheet opens a QR code for its link
 (`/?q=<name>&go=1#<scan>`, which opens the scan with directions to it) and a **Copy link** button. Print it
@@ -205,6 +212,7 @@ copy that file to `outputs/default_model/pois.json`. Test the nav grid and the z
 ```bash
 .venv/bin/python tests/test_nav.py
 .venv/bin/python tests/test_zones.py
+.venv/bin/python tests/test_transcribe.py
 ```
 
 ## LiDAR scans (Polycam)
