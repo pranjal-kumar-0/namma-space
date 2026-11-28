@@ -6,6 +6,7 @@ MODELS_DIR = ROOT / "models"
 
 DEPTH_MODEL = "depth-anything/Depth-Anything-V2-Metric-Indoor-Base-hf"
 SEG_MODEL = "yoloe-11s-seg-pf.pt"
+ASR_MODEL = "openai/whisper-tiny.en"   # voice search fallback (server-side speech to text)
 
 MAX_FRAMES = 90
 SHARPNESS_POOL = 3

@@ -10,6 +10,8 @@ Points of interest per scan (outputs/<id>/pois.json, auto doors + furniture unti
   GET /api/scans/{id}/pois   POST /api/scans/{id}/pois  {id?, name, category, aliases, pos}
   zones (named floor areas) are POSTed with kind "zone" and polygon [[x, z], ...]; pos is then optional
   DELETE /api/scans/{id}/pois/{poi_id}
+Voice search fallback, for browsers without a working Web Speech API (Firefox, Brave):
+  POST /api/transcribe   raw audio body (webm/ogg/mp4/wav, <= 2 MB) -> {text}
 Jobs run one at a time in a worker thread. Job state lives in outputs/<id>/status.json,
 so queued/running jobs are picked up again after a restart.
 """
@@ -26,12 +28,13 @@ import uuid
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 import pipeline
-from roomkit import zones
+from roomkit import asr, zones
 
 ROOT = Path(__file__).parent
 OUTPUTS = ROOT / "outputs"
@@ -372,6 +375,37 @@ def delete_poi(job_id: str, poi_id: str):
             raise HTTPException(404, "No such place")
         save_pois(d, [p for p in pois if p["id"] != poi_id])
     return {"ok": True}
+
+
+# --------------------------------------------------------------------------- voice search
+
+MAX_AUDIO = 2 * 1024**2           # ~6 s of opus is ~50 KB; this leaves room for wav
+AUDIO_TYPES = {"audio/webm", "video/webm", "audio/ogg", "audio/mp4", "video/mp4", "audio/aac",
+               "audio/wav", "audio/wave", "audio/x-wav", "audio/vnd.wave"}
+
+
+@app.post("/api/transcribe")
+async def transcribe(request: Request):
+    ctype = request.headers.get("content-type", "").split(";")[0].strip().lower()
+    if ctype not in AUDIO_TYPES:
+        raise HTTPException(415, "Send webm, ogg, mp4 or wav audio")
+    if int(request.headers.get("content-length") or 0) > MAX_AUDIO:
+        raise HTTPException(413, "Recording too long")
+    data = bytearray()
+    async for chunk in request.stream():
+        data += chunk
+        if len(data) > MAX_AUDIO:
+            raise HTTPException(413, "Recording too long")
+    if not data:
+        raise HTTPException(400, "No audio")
+    t = time.time()
+    try:
+        text = await run_in_threadpool(asr.transcribe, bytes(data))
+    except ValueError:
+        raise HTTPException(400, "Could not read that audio")
+    except TimeoutError:
+        raise HTTPException(503, "Busy, try again")
+    return {"text": text, "seconds": round(time.time() - t, 2)}
 
 
 app.mount("/", StaticFiles(directory=ROOT / "web", html=True), name="web")
