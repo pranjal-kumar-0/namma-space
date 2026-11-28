@@ -460,7 +460,14 @@
   .listen-tag i b { width: 3px; height: 6px; border-radius: 2px; background: currentColor; animation: eq .9s ease-in-out infinite; }
   .listen-tag i b:nth-child(2) { animation-delay: .15s; } .listen-tag i b:nth-child(3) { animation-delay: .3s; }
   @keyframes eq { 50% { height: 14px; } }
-  .search.listening .listen-tag { display: inline-flex; }
+  .search.listening .listen-tag, .search.transcribing .listen-tag { display: inline-flex; }
+  .search.live .listen-tag i b { animation: none; height: calc(4px + var(--lvl, 0) * 10px); transition: height 60ms linear; }
+  .search.live .listen-tag i b:nth-child(2) { height: calc(4px + var(--lvl, 0) * 14px); }
+  .search.listening .listen-tag span { font-variant-numeric: tabular-nums; }
+  .search.transcribing .listen-tag { color: var(--text-2); }
+  .search.transcribing .listen-tag i b { animation-duration: .6s; }
+  .search.transcribing kbd, .search.transcribing #qClear { display: none !important; }
+  .search.transcribing #micBtn { color: var(--danger); }
   .ib[aria-pressed=true] { color: var(--accent); background: var(--accent-soft); }
 
   /* ---------- share: QR popover ---------- */
@@ -559,7 +566,7 @@
         <i data-icon="searchL"></i>
         <input id="q" type="search" placeholder="Search places" autocomplete="off" spellcheck="false"
           role="combobox" aria-expanded="false" aria-controls="results" aria-label="Search places">
-        <span class="listen-tag" aria-hidden="true"><i><b></b><b></b><b></b></i>Listening</span>
+        <span class="listen-tag" aria-hidden="true"><i><b></b><b></b><b></b></i><span id="listenTxt">Listening</span></span>
         <kbd>/</kbd>
         <button class="ib" id="qClear" aria-label="Clear search"><i data-icon="xs"></i></button>
         <button class="ib" id="micBtn" aria-label="Search by voice" title="Search by voice" hidden><i data-icon="micL"></i></button>
@@ -2241,28 +2248,49 @@ addEventListener('keydown', (e) => {
 // ---------------------------------------------------------------- voice search
 // The mic in the search field listens for one phrase ("take me to the dustbin", "nearest fire extinguisher"),
 // shows what it heard in the field, picks the best match and opens directions to it.
-const listener = voice.createListener({
-  onStart: () => { searchBox.classList.add('listening'); q.value = ''; q.placeholder = 'Listening…'; results.hidden = true;
-    $('micBtn').setAttribute('aria-label', 'Stop listening'); },
+const listenTxt = $('listenTxt');
+const setListenUi = (state) => {        // '' | 'listening' | 'transcribing'
+  searchBox.classList.toggle('listening', state === 'listening');
+  searchBox.classList.toggle('transcribing', state === 'transcribing');
+  searchBox.classList.remove('live');
+  searchBox.style.removeProperty('--lvl');
+  listenTxt.textContent = state === 'transcribing' ? 'Transcribing…' : 'Listening';
+  q.placeholder = state === 'listening' ? 'Listening…' : state === 'transcribing' ? 'Transcribing…' : 'Search places';
+  $('micBtn').setAttribute('aria-label', state ? 'Stop listening' : 'Search by voice');
+  $('micBtn').title = state ? 'Stop' : 'Search by voice';
+};
+const MIC_HELP = /Firefox/.test(navigator.userAgent) ? 'click the mic icon left of the address bar'
+  : 'click the icon left of the address bar, then Site settings';
+const listener = voice.createVoiceInput({
+  onStart: () => { setListenUi('listening'); q.value = ''; results.hidden = true; searchBox.classList.remove('has-text'); },
   onInterim: (text) => { q.value = text; searchBox.classList.toggle('has-text', !!text); },
-  onFinal: (text) => voiceSearch(text),
+  onLevel: (lvl, ms) => {
+    searchBox.classList.add('live');
+    searchBox.style.setProperty('--lvl', lvl.toFixed(2));
+    listenTxt.textContent = `Listening ${Math.floor(ms / 1000)}s`;
+  },
+  onTranscribing: () => setListenUi('transcribing'),
+  onFinal: (text) => { setListenUi(''); voiceSearch(text); },
   onEnd: (heard) => {
-    searchBox.classList.remove('listening'); q.placeholder = 'Search places';
-    $('micBtn').setAttribute('aria-label', 'Search by voice');
+    setListenUi('');
     if (!heard && !q.value) searchBox.classList.remove('has-text');
   },
   onError: (code) => {
     if (code === 'aborted') return;
-    toast(code === 'not-allowed' || code === 'service-not-allowed' ? 'Microphone access is blocked. Allow it in the browser to search by voice.'
+    toast(code === 'not-allowed' || code === 'service-not-allowed' ? `Microphone is blocked. To allow it, ${MIC_HELP} and set Microphone to Allow.`
+      : code === 'no-mic' ? 'No microphone found. Plug one in or type the place instead.'
       : code === 'no-speech' ? 'Didn’t catch that. Tap the mic and say where you want to go.'
+      : code === 'busy' ? 'Voice search is busy right now. Try again in a moment.'
+      : code === 'too-long' ? 'That was too long. Say just the place, like “take me to the door”.'
       : code === 'network' ? 'Voice search needs a network connection.' : 'Voice search stopped. Try again.', true);
   },
 });
 $('micBtn').hidden = !listener;
 $('micBtn').addEventListener('pointerdown', (e) => e.preventDefault());
 $('micBtn').onclick = () => {
-  if (!currentScan || !listener) return;
+  if (!listener) return;
   if (listener.active) return listener.stop();
+  if (!currentScan) return toast('Open a scan first, then search it by voice.', true);
   walk.fp.unlock();
   listener.start();
 };
@@ -2284,7 +2312,7 @@ function voiceSearch(text) {
     toast(`${intent === 'go' ? 'Directions' : 'Here’s the way'} to ${p.name}.`);
   } else openCard(p, true);
 }
-q.addEventListener('input', () => { if (listener?.active) listener.stop(); });
+q.addEventListener('input', () => { if (listener?.active) listener.cancel(); });
 
 // ---------------------------------------------------------------- voice guidance
 // Off by default. When on, the next instruction is spoken while you walk a route (with Start or on your own):
