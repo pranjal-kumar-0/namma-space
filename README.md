@@ -49,11 +49,25 @@ A typical 30–60 s clip takes a few minutes on a multi-core CPU.
 ```
 
 Open a scan from the list. Toggle layers (points, walls, floor, ceiling, furniture, labels, camera
-path), and press **Walk** to drop into first-person free-roam:
+path), and press **Walk through** (the blue button at the bottom of the view) or `F` to drop into
+first-person free-roam:
 
-- `W A S D` / arrow keys to move, **drag the mouse** to look around
-- `Space` / `Ctrl` to change height, `Esc` to exit
-- walls block you, but you can step out of the room through doorways and gaps
+- **click the view** to capture the mouse (pointer lock, like a browser game): moving the mouse looks
+  around with no button held and a crosshair appears. `Esc` frees the mouse, a second `Esc` (or **Exit walk**, or `F`)
+  leaves walk mode. Until you click, dragging turns the view
+- `W A S D` / arrow keys to move, with momentum (you speed up and coast to a stop), `Shift` to run
+- `R` toggles auto-walk forward, so you don't have to hold `W`; `W`, `S` or `R` stops it, `A` / `D` still strafe
+- **click to walk there**: a ring marks the floor spot under the crosshair, and clicking walks you to it
+  along a route around furniture. Any movement key takes over again
+- `Space` / `E` up, `Ctrl` / `Q` down; `/` frees the mouse and jumps to search
+- on a phone or tablet: drag with the left thumb for a joystick, drag on the right to look, tap the floor to walk there
+- walls and furniture block you (you slide along them), but you can step out of the room through doorways and gaps
+- **View → Head bob and run zoom** turns off the gentle head bob and the field-of-view kick when running
+  (off by default with reduced motion)
+
+For video scans, **Tour** replays the path the camera took while filming. On first load the viewer opens
+the demo scan `default_model`, a Polycam LiDAR mesh imported from `tests/data/31_10_2026.glb`
+(`.venv/bin/python pipeline.py tests/data/31_10_2026.glb -o outputs/default_model`).
 
 ## 5. Outputs
 
@@ -64,6 +78,9 @@ Each run writes to `outputs/<name>/`:
 | `scene.json` | walls, furniture boxes, camera path, floor extent, ceiling height, in metres (Y-up, floor at `y = 0`) |
 | `points.ply` | colour point cloud, opens in MeshLab / CloudCompare |
 | `points.bin` | the same cloud packed for the web viewer |
+| `model.glb` | textured mesh, for imported Polycam `.glb` scans |
+| `nav.json` | walkable floor grid used for navigation (see below) |
+| `pois.json` | the scan's places (points of interest), written when you add or edit one |
 
 ## 6. Capture SOP (summary)
 
@@ -79,10 +96,115 @@ abstract.
 pipeline.py        CLI entry point (reconstruct a video)
 server.py          local web app (upload + viewer)
 roomkit/           pipeline stages: frames, sfm, depth, fusion, align, walls, furniture, export
-web/               the Three.js viewer
-tests/data/        sample videos
+roomkit/nav.py     walkable floor grid (nav.json) from the scan's points and walls
+web/               the Three.js viewer (index.html)
+web/nav.js         A*, path smoothing and turn-by-turn steps over nav.json (no dependencies)
+web/pois.js        place categories, fuzzy search (Fuse.js) and the pins drawn in the scene
+web/zones.js       zones: polygon helpers, the tinted floor regions and their name labels
+web/voice.js       voice search phrase parsing, speech recognition and spoken guidance
+roomkit/zones.py   zone outline validation used by the places API
+tests/data/        sample videos, the demo .glb scan and its places (default_model_pois.json)
+tests/test_nav.py  nav grid test on a synthetic two-room scan
+tests/test_zones.py  zone outline validation and the places API accepting / rejecting zones
 docs/              technical abstract (PDF + HTML)
 outputs/           reconstructions (created on run)
+```
+
+## 8. Round 2: places, search and navigation
+
+Every scan gets a walkable floor grid at import time, and you can tag places in it, search them and get
+walking directions that go around walls and furniture.
+
+**Tag a place.** Press **Add place** (the pin-plus button on the right, or **Add place** above the places list), click the floor or the object
+in the model, then type a name, pick a category and add any other names it goes by ("bin, trash").
+Click a pin to open its sheet: **Directions**, **Start here**, **Edit**, **Delete**. Until a scan's places
+are first edited, it shows generated ones: one per doorway in the walls and one per detected furniture box.
+
+**Zones.** Rooms and areas are zones: named floor outlines drawn as a light tint in their category colour
+with a crisp edge, and the name in small capitals on the floor. Hover a zone to highlight it and lift its
+name into a label with its area; click it (or its name) to open its sheet with the area in m², the walking
+distance and **Directions**. A route to a zone ends about 0.75 m inside it, at its nearest point by walking
+distance (or at its middle when you are already in it), and "You are here" shows when your start point is in it.
+To add one press **Add zone** (the pen-in-square button on the right, or above the places list), click the
+corners on the floor, then click the first corner, double-click or press `Enter` to close it (`Backspace`
+undoes a corner, `Esc` cancels) and name it like a place. **Edit** on a zone's sheet also offers **Redraw outline**.
+While walking, zones fade to a faint outline so clicks still walk you to the floor spot.
+The demo scan has four: Main hall, Entrance lobby, Corridor and Staircase landing.
+
+**Search.** Type in the search field at the top left (or press `/`). Matching is fuzzy on names, categories and aliases, with
+synonyms (sofa = couch, wc = toilet = restroom, door = entrance = exit, desk = table, ...). Start with
+`nearest` ("nearest door") to rank matches by walking distance instead of by text match. Choosing a
+result flies the camera there and opens its sheet. Searches can be shared as links:
+`/?q=dustbin&go=1&from=side%20door` runs the search, sets the start point and draws the route.
+
+**Voice search.** Where the browser has speech recognition (Chrome, Edge, Safari) a mic button sits in the
+search field. Tap it and say where you want to go: "take me to the dustbin", "where is the main door",
+"nearest fire extinguisher", "navigate to corridor". The field shows what it heard, the best match is
+picked and its directions open. The parser (`web/voice.js`) strips the lead-in ("take me to", "how do I get
+to", "where is", "please"...) and keeps "nearest" so the match is ranked by walking distance.
+
+**Share a place.** **Share** on a place's sheet opens a QR code for its link
+(`/?q=<name>&go=1#<scan>`, which opens the scan with directions to it) and a **Copy link** button. Print it
+and stick it on the door.
+
+**Directions and Start.** **Directions** draws the route on the floor and opens the directions sheet with
+the distance, walking time and turn-by-turn steps. Routes to an object stop about half a metre in front of it.
+**Preview** flies the camera along the route first, from above and behind, while the route unrolls just
+ahead of it, and ends framed on the destination (about 3 s; any key, click or scroll skips it, and with
+reduced motion it simply frames the whole route).
+**Start** walks you along it in first person, with a live instruction card at the top ("Turn left in 2 m"),
+and you can look around while it walks. Walk off the path
+with `W A S D` and the route is recalculated from where you stand. Click the minimap to move the start
+point. The **Walkable area** switch in the settings menu (bottom button on the right) shows the grid the routes are planned on.
+
+**Voice guidance.** Off by default. Turn it on with the speaker button in the directions sheet or
+**Voice guidance** in the settings. While you walk a route (with Start or on your own) it speaks the next
+instruction: "Walk 4 metres, then bear right", "In 2 metres, bear right", "You have arrived at Dustbin".
+
+**How it works.** `roomkit/nav.py` rasterises the scan at 5 cm: floor cells from points near floor height,
+obstacles from anything between 0.15 m and 1.9 m, and detected walls drawn in solid except where they
+have doorways. A distance transform gives each free cell its clearance, so a cell is walkable when the
+nearest obstacle is at least 0.25 m away (0.15 m in doorways), and only the largest connected area is
+kept. In the browser, `web/nav.js` runs A* (8-connected, octile heuristic, no corner cutting) with
+a step cost of `length × (1 + 0.3 m / clearance)` so routes keep to the middle of gaps. It then
+string-pulls the cell path into straight legs and smooths it for display. On the 251 × 362 demo grid
+the longest route takes about 20 ms.
+
+`nav.json` format:
+
+```json
+{"origin": [x0, z0], "cell": 0.05, "w": 251, "h": 362, "radius": 0.25, "walkable": 52165,
+ "clearance": "<base64 uint8, w*h cells, row-major with rows along +z: clearance in cm, 0 = blocked>"}
+```
+
+Cell `(i, j)` covers `x0 + i*cell .. x0 + (i+1)*cell` and `z0 + j*cell .. z0 + (j+1)*cell`.
+
+Places API (stored in `outputs/<id>/pois.json` as `[{id, name, category, aliases, pos: [x, y, z]}]`;
+a zone also has `kind: "zone"` and `polygon: [[x, z], ...]`, and its `pos` is the label point inside it):
+
+```
+GET    /api/scans/<id>/pois            list (generated doors/furniture until first saved)
+POST   /api/scans/<id>/pois            create or update {id?, name, category, aliases, pos}
+                                       or a zone {id?, name, category, aliases, kind: "zone", polygon, pos?}
+DELETE /api/scans/<id>/pois/<poi_id>
+```
+
+Zone outlines are checked by `roomkit/zones.py`: 3 to 64 corners, numbers within 1 km of the origin, at
+least 0.25 m², no self-crossing. Repeated corners (a double-click) and straight-through corners are dropped
+and the outline is stored anticlockwise; anything else gets a 400 with a readable reason.
+
+Scans made before Round 2 have no `nav.json`. Rebuild it from their `points.bin` and `scene.json`:
+
+```bash
+.venv/bin/python -m roomkit.nav outputs/<id>
+```
+
+The demo places for `default_model` are kept in `tests/data/default_model_pois.json`. To restore them,
+copy that file to `outputs/default_model/pois.json`. Test the nav grid and the zone validation with:
+
+```bash
+.venv/bin/python tests/test_nav.py
+.venv/bin/python tests/test_zones.py
 ```
 
 ## LiDAR scans (Polycam)
@@ -93,3 +215,11 @@ It expects `keyframes/{corrected_images|images}`, `keyframes/{corrected_cameras|
 `t_00..t_23` camera-to-world) and `keyframes/depth` (16-bit mm PNG). `roomkit/polycam.py` picks the camera axis
 convention by checking which one makes the depth maps agree. `tests/make_polycam_synthetic.py` builds a fake
 export from an existing scan for testing.
+
+## Credits
+
+Icons: Solar by 480 Design, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), "Bold Duotone" style
+(and "Linear" for small toolbar and header buttons), inlined in `web/icons.js`.
+
+QR codes: [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) by Kazuhiko Arase, MIT
+licence, loaded from jsDelivr (`qrcode-generator@1.4.4`) when a QR code is first opened.
