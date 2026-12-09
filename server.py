@@ -29,7 +29,7 @@ from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -240,7 +240,8 @@ def get_job(job_id: str):
 
 RESULT_FILES = {"scene.json": "application/json", "points.bin": "application/octet-stream",
                 "points.ply": "application/octet-stream", "mesh.ply": "application/octet-stream",
-                "mesh.bin": "application/octet-stream", "model.glb": "model/gltf-binary", "mesh.jpg": "image/jpeg",
+                "mesh.bin": "application/octet-stream", "model.glb": "model/gltf-binary", "model.lite.glb": "model/gltf-binary",
+                "mesh.jpg": "image/jpeg",
                 "nav.json": "application/json", "pois.json": "application/json"}
 
 
@@ -252,6 +253,12 @@ def result_file(job_id: str, name: str, download: int = 0):
     if not p.exists():
         raise HTTPException(404)
     filename = f"{job_id}_{name}" if download else None
+    if name == "scene.json" and not download:      # tell the viewer what the two meshes weigh, before it fetches one
+        sc = json.loads(p.read_text())
+        full, lite = p.parent / (sc.get("model") or {}).get("file", "model.glb"), p.parent / "model.lite.glb"
+        if sc.get("model") and full.exists():
+            sc["model_sizes"] = {"full": full.stat().st_size, "lite": lite.stat().st_size if lite.exists() else None}
+        return JSONResponse(sc, headers={"Cache-Control": "no-cache"})
     return FileResponse(p, media_type=RESULT_FILES[name], filename=filename,
                         headers={"Cache-Control": "no-cache"})
 
