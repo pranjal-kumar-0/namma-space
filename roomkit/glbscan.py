@@ -12,6 +12,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from .compress import compress_model
 from .config import GLB_SNAP_TOL, Progress
 from .export import write_outputs
 from .mesh import snap_to_planes
@@ -252,7 +253,9 @@ def import_glb(glb: Path, out: Path, progress: Progress | None = None, name: str
         moved += snap_to_planes(V, _vertex_normals(V, I), walls, ceil, GLB_SNAP_TOL)
         total_v += len(V)
         snapped.append((V, I, uv, mat))
+    (out / "model.lite.glb").unlink(missing_ok=True)   # never leave a lite model from an older import
     _write_glb(out / "model.glb", j, bin_, snapped)
+    compress_model(out)                            # model.lite.glb; logs and carries on if it fails
     progress("mesh", 1)
 
     scene = write_outputs(out, P.astype(np.float32), C, walls, ceil, [], [], yaw)
