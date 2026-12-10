@@ -378,6 +378,16 @@
   .blade { height: 100%; width: 0; background: var(--accent); border-radius: 2px; transition: width .5s var(--ease); }
   #loading { position: absolute; inset: 0; display: grid; place-items: center; z-index: 14; background: rgba(238, 240, 243, .6); }
   .load-card { display: flex; align-items: center; gap: 12px; padding: 12px 18px 12px 14px; border-radius: var(--r-md); font-weight: 500; }
+  .load-card { flex-wrap: wrap; justify-content: center; }
+  .mq { display: flex; gap: 2px; padding: 3px; background: #f1f5f9; border-radius: var(--r); }
+  .mq[hidden] { display: none; }
+  .mq button { height: 28px; padding: 0 10px; border: 0; background: none; border-radius: 8px; font: inherit; font-size: 13px; font-weight: 500;
+    color: var(--text-2); cursor: pointer; white-space: nowrap; }
+  .mq button:hover { color: var(--text); }
+  .mq button[aria-pressed=true] { background: #fff; color: var(--text); box-shadow: var(--shadow-sm); }
+  .mq small { font: inherit; color: var(--text-3); margin-left: 4px; font-variant-numeric: tabular-nums; }
+  .mq-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 7px 16px; font-size: 14px; }
+  .mq-row[hidden] { display: none; }
   .spin { width: 18px; height: 18px; border: 2px solid #dbe3ee; border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }
   #empty { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; z-index: 3; }
@@ -651,6 +661,7 @@
       <fieldset>
         <legend>Model</legend>
         <label class="check">Surface mesh <input type="checkbox" id="L-mesh" checked></label>
+        <div class="mq-row" id="mqRow" hidden>Mesh quality <div class="mq" data-mq role="group" aria-label="Mesh quality"></div></div>
         <label class="check">Point cloud <input type="checkbox" id="L-points" checked></label>
         <label class="check">Walls <input type="checkbox" id="L-walls" checked></label>
         <label class="check">Floor <input type="checkbox" id="L-floor" checked></label>
@@ -715,7 +726,8 @@
     <div class="tape-row"><b id="tapeWhat">Uploading</b><span id="tapeStage"></span><span id="tapePct">0%</span></div>
     <div class="track"><div class="blade" id="blade"></div></div>
   </div>
-  <div id="loading" hidden><div class="load-card float"><div class="spin"></div><span id="loadingText">Loading scan</span></div></div>
+  <div id="loading" hidden><div class="load-card float"><div class="spin"></div><span id="loadingText">Loading scan</span>
+    <div class="mq" data-mq hidden role="group" aria-label="Mesh quality"></div></div></div>
   <div id="empty">
     <div class="empty-card float">
       <div class="brand"><i></i>Room3D</div>
@@ -740,6 +752,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { PLYLoader } from 'three/addons/loaders/PLYLoader.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import * as nav from './nav.js';
 import { createFirstPerson, damp } from './fpcontrols.js';
 import { CATEGORIES, catChip, catColor, catIcon, catLabel, deletePoi, fadePins, fetchPois, makePin, makeSearch, savePoi } from './pois.js';
@@ -1138,8 +1151,11 @@ async function loadTexturedMesh(base) {
 }
 
 // A finished textured mesh (Polycam .glb): shown unlit like the other surfaces, floor moved to y=0.
-async function loadModel(url, offsetY) {
-  const gltf = await new GLTFLoader().loadAsync(url);
+// The lite file is meshopt compressed, so the loader gets the decoder.
+const gltfLoader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+async function loadModel(url, offsetY, signal) {
+  const buf = await fetch(url, { signal }).then((r) => { if (!r.ok) throw r; return r.arrayBuffer(); });
+  const gltf = await gltfLoader.parseAsync(buf, url.slice(0, url.lastIndexOf('/') + 1));
   const root = gltf.scene;
   root.traverse((o) => {
     if (!o.isMesh) return;
@@ -1149,6 +1165,74 @@ async function loadModel(url, offsetY) {
   });
   root.position.y += offsetY;
   return root;
+}
+
+// Full or lite mesh. The choice is remembered; with no choice yet, a big full model (over 25 MB) starts as lite.
+const MQ_KEY = 'room3d.mesh';
+const mq = { sizes: null, file: null, base: '', offset: 0, q: 'full', loading: false, abort: null, current: null };
+const mbLabel = (n) => `${(n / 1e6).toFixed(1)} MB`;
+function defaultQuality(sizes) {
+  if (!sizes?.lite) return 'full';
+  const saved = localStorage.getItem(MQ_KEY);
+  return saved === 'full' || saved === 'lite' ? saved : (sizes.full > 25e6 ? 'lite' : 'full');
+}
+function paintQuality() {
+  const show = !!mq.sizes?.lite;
+  $('mqRow').hidden = !show;
+  document.querySelectorAll('[data-mq]').forEach((box) => {
+    box.hidden = !show;
+    if (!show) return;
+    box.innerHTML = ['full', 'lite'].map((k) => `<button type="button" data-q="${k}" aria-pressed="${mq.q === k}">${k === 'full' ? 'Full' : 'Lite'}<small>${mbLabel(mq.sizes[k])}</small></button>`).join('');
+  });
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-mq] button');
+  if (b) requestQuality(b.dataset.q);
+});
+function requestQuality(q) {
+  if (!mq.sizes?.lite || q === mq.q) return;
+  localStorage.setItem(MQ_KEY, q);
+  mq.q = q;
+  paintQuality();
+  if (mq.loading) mq.abort?.abort();              // the load loop below restarts with the new choice
+  else if (mq.current) swapMesh();
+}
+const modelUrl = () => mq.base + (mq.q === 'lite' ? 'model.lite.glb' : mq.file);
+
+// Load the chosen file; picking the other one while it downloads restarts it.
+async function loadChosenModel(token) {
+  mq.loading = true;
+  try {
+    for (;;) {
+      const q = mq.q;
+      mq.abort = new AbortController();
+      try {
+        const m = await loadModel(modelUrl(), mq.offset, mq.abort.signal);
+        if (q === mq.q || token !== loadToken) return m;
+      } catch (e) {
+        if (token !== loadToken) throw e;
+        if (e.name !== 'AbortError' || q === mq.q) throw e;
+      }
+    }
+  } finally { mq.loading = false; }
+}
+
+// Settings toggle: replace the mesh in place, no page reload.
+async function swapMesh() {
+  const token = loadToken, scan = currentScan;
+  $('loadingText').textContent = `Loading ${mq.q} mesh`;
+  $('loading').hidden = false;
+  try {
+    const m = await loadChosenModel(token);
+    if (token !== loadToken || scan !== currentScan) return;
+    for (const o of [...layers.mesh.children]) {
+      o.traverse((x) => { x.geometry?.dispose(); x.material?.map?.dispose(); x.material?.dispose?.(); });
+      layers.mesh.remove(o);
+    }
+    layers.mesh.add(m);
+    mq.current = m;
+  } catch { if (token === loadToken) toast('Couldn’t load that mesh.', true); }
+  if (token === loadToken) $('loading').hidden = true;
 }
 
 // Walls minus their doorways (w.openings: [t0, t1] metres along the wall), as plain segments.
@@ -1168,6 +1252,9 @@ function wallPieces(walls) {
 
 async function openScan(job) {
   const token = ++loadToken;
+  mq.abort?.abort();
+  mq.sizes = null; mq.current = null;
+  paintQuality();
   currentScan = job.id;
   resetNav();
   history.replaceState(null, '', '#' + encodeURIComponent(job.id));
@@ -1192,7 +1279,13 @@ async function openScan(job) {
   if (hasMesh) {
     $('loadingText').textContent = `Loading ${job.name || job.id}`;
     try {
-      if (sc.model) mesh = await loadModel(base + sc.model.file, sc.model.offset_y || 0);
+      if (sc.model) {
+        Object.assign(mq, { sizes: sc.model_sizes || null, file: sc.model.file, base, offset: sc.model.offset_y || 0 });
+        mq.q = defaultQuality(mq.sizes);
+        paintQuality();
+        mesh = await loadChosenModel(token);
+        mq.current = mesh;
+      }
       else if (sc.mesh_textured) {
         try { mesh = await loadTexturedMesh(base); } catch { /* fall back to the vertex-coloured mesh */ }
       }
