@@ -1,0 +1,314 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Room3D pitch · teamFaah()</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="ppt.css">
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
+</head>
+<body>
+<div id="viewport">
+<div id="stage">
+
+  <!-- 01 title -->
+  <section class="slide s1" data-title="Title">
+    <div class="eyebrow">Namma Space · Techfest 2026-27 · Round 3</div>
+    <h1 class="h">
+      <span class="ln"><span class="big">Room3D</span></span>
+      <span class="ln b"><span>Google Maps,</span></span>
+      <span class="ln b"><span>indoors.</span></span>
+    </h1>
+    <div class="abs meta" style="left:112px;top:800px;display:flex;gap:56px">
+      <div data-s><div class="k">Team</div><div class="v mn">teamFaah()</div></div>
+      <div data-s><div class="k">Team ID</div><div class="v mn">TM-9BC96CFC43E</div></div>
+      <div data-s><div class="k">Event</div><div class="v">Namma Space</div></div>
+    </div>
+    <div class="card hero" data-s>
+      <canvas id="heroCv"></canvas>
+      <div class="cap">Route · default_model</div>
+    </div>
+  </section>
+
+  <!-- 02 problem -->
+  <section class="slide s2" data-title="Problem">
+    <div class="eyebrow">The problem</div>
+    <h2 class="h"><span class="ln"><span>Big buildings.</span></span><span class="ln b"><span>Flat floor plans.</span></span></h2>
+    <p class="lede" data-s>A 2D drawing on a wall can't answer <b>"where is the nearest exit from here?"</b> It has no search, no route and no idea what is in the way.</p>
+    <div class="card cmp" style="left:112px" data-s>
+      <h3>Find a place</h3>
+      <div class="r no"><i data-icon="xs"></i><div class="t"><small>Wall map</small>Scan the legend</div></div>
+      <div class="r yes"><i data-icon="ok"></i><div class="t"><small>Room3D</small>Type it, say it, typo it</div></div>
+    </div>
+    <div class="card cmp" style="left:536px" data-s>
+      <h3>Get there</h3>
+      <div class="r no"><i data-icon="xs"></i><div class="t"><small>Wall map</small>Guess the way</div></div>
+      <div class="r yes"><i data-icon="ok"></i><div class="t"><small>Room3D</small>Turn by turn, with an ETA</div></div>
+    </div>
+    <div class="card cmp" style="left:960px" data-s>
+      <h3>See the obstacles</h3>
+      <div class="r no"><i data-icon="xs"></i><div class="t"><small>Wall map</small>Walls only, if current</div></div>
+      <div class="r yes"><i data-icon="ok"></i><div class="t"><small>Room3D</small>Measured from a LiDAR scan</div></div>
+    </div>
+    <div class="card cmp" style="left:1384px" data-s>
+      <h3>Carry it</h3>
+      <div class="r no"><i data-icon="xs"></i><div class="t"><small>Wall map</small>A photo of the wall</div></div>
+      <div class="r yes"><i data-icon="ok"></i><div class="t"><small>Room3D</small>A link in any browser</div></div>
+    </div>
+  </section>
+
+  <!-- 03 SOP -->
+  <section class="slide s3" data-title="Capture SOP">
+    <div class="eyebrow">Capture SOP</div>
+    <h2 class="h"><span class="ln"><span>One slow walk.</span></span><span class="ln b"><span>Four rules.</span></span></h2>
+    <div class="card plan" data-s>
+      <svg id="planSvg" viewBox="0 0 760 480">
+        <g fill="none" stroke="#0b1220" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">
+          <path id="pw1" d="M70 70 H330"/>
+          <path id="pw2" d="M430 70 H690 V260"/>
+          <path id="pw3" d="M690 340 V410 H520"/>
+          <path id="pw4" d="M420 410 H70 V70"/>
+        </g>
+        <g id="doors" fill="none" stroke="#2b50f6" stroke-width="3" stroke-dasharray="3 7" stroke-linecap="round">
+          <path d="M330 70 H430"/><path d="M690 260 V340"/><path d="M520 410 H420"/>
+        </g>
+        <rect x="240" y="190" width="150" height="70" rx="8" fill="#eef0f5"/>
+        <rect x="470" y="250" width="110" height="60" rx="8" fill="#eef0f5"/>
+        <path id="walk2" d="M104 372 V104 H650 V372 H104" fill="none" stroke="#2b50f6" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" pathLength="1"/>
+        <g id="corners" fill="#fff" stroke="#0b1220" stroke-width="3"><circle cx="104" cy="104" r="9"/><circle cx="650" cy="104" r="9"/><circle cx="650" cy="372" r="9"/><circle cx="104" cy="372" r="9"/></g>
+        <g id="anchorsQ"><rect x="364" y="52" width="32" height="32" rx="5" fill="#fff" stroke="#2b50f6" stroke-width="3"/><path d="M372 60h6v6h-6zM382 60h6v6h-6zM372 70h6v6h-6zM382 76h6v-6h-6z" fill="#2b50f6"/></g>
+        <circle id="you" r="12" fill="#2b50f6" stroke="#fff" stroke-width="4"/>
+        <g font-family="JetBrains Mono, monospace" font-size="13" letter-spacing="1.8" fill="#8a93a6">
+          <text x="70" y="452">START AND FINISH HERE</text>
+          <text x="380" y="38" fill="#2b50f6" text-anchor="middle">ANCHOR</text>
+          <text transform="translate(724 300) rotate(90)" text-anchor="middle">DOORWAY</text>
+          <text x="296" y="232" text-anchor="middle">FURNITURE</text>
+        </g>
+        <circle cx="104" cy="104" r="26" fill="none" stroke="#2b50f6" stroke-width="2" id="loopRing" opacity="0"/>
+      </svg>
+    </div>
+    <div class="abs rules">
+      <div class="rule" data-s><div class="n">1</div><h3>Walk pattern</h3><p>Hug the walls with the phone facing inward and slightly down. Steady pace, one continuous loop, then one pass through the middle.</p></div>
+      <div class="rule" data-s><div class="n">2</div><h3>Corners and doorways</h3><p>Slow down at every corner. Stand in each doorway and look through it, so both rooms link up.</p></div>
+      <div class="rule" data-s><div class="n">3</div><h3>Close the loop</h3><p>Finish where you started. The scan closes and any drift is corrected.</p></div>
+      <div class="rule" data-s><div class="n">4</div><h3>Mark anchors</h3><p>Tape a QR marker at each entrance and record where it is. AR navigation starts from it.</p></div>
+    </div>
+    <div class="abs kit" data-s><span><b>iPhone LiDAR</b> + Polycam</span><i class="sep"></i><span>Raw Data or .glb export</span><i class="sep"></i><span>Per 100 m²: <span class="tbd">[TBD] min</span></span></div>
+  </section>
+
+  <!-- 04 pipeline -->
+  <section class="slide s4" data-title="Pipeline">
+    <div class="eyebrow">How it works</div>
+    <h2 class="h"><span class="ln"><span>Scan to route</span></span><span class="ln b"><span>in five steps.</span></span></h2>
+    <div class="abs steps">
+      <div class="step"><div class="rule-l"><i></i></div><div class="n">01</div><h3>Capture</h3><p>Walk the space with an iPhone LiDAR scan in Polycam.</p></div>
+      <div class="step"><div class="rule-l"><i></i></div><div class="n">02</div><h3>Import</h3><p>Mesh to point cloud, walls and doorways. <span id="impT"></span></p></div>
+      <div class="step"><div class="rule-l"><i></i></div><div class="n">03</div><h3>Walkable grid</h3><p>5 cm cells, each with its clearance from the nearest obstacle.</p></div>
+      <div class="step"><div class="rule-l"><i></i></div><div class="n">04</div><h3>Places and zones</h3><p>Tag doors, objects and rooms. Search matches names, aliases and typos.</p></div>
+      <div class="step"><div class="rule-l"><i></i></div><div class="n">05</div><h3>Navigate and AR</h3><p>A* in the browser. Walk it in 3D or follow arrows on a phone.</p></div>
+    </div>
+    <div class="card files" data-s>
+      <div class="file"><div class="nm">model.glb</div><div class="sz" id="fGlb">Polycam mesh</div></div>
+      <div class="file arrow"><svg viewBox="0 0 40 14"><path d="M0 7h36M30 1l7 6-7 6" fill="none" stroke="currentColor" stroke-width="2"/></svg></div>
+      <div class="file"><div class="nm">points.bin</div><div class="sz" id="fPts">point cloud</div></div>
+      <div class="file arrow"><svg viewBox="0 0 40 14"><path d="M0 7h36M30 1l7 6-7 6" fill="none" stroke="currentColor" stroke-width="2"/></svg></div>
+      <div class="file"><div class="nm">scene.json</div><div class="sz" id="fScn">walls, extent</div></div>
+      <div class="file arrow"><svg viewBox="0 0 40 14"><path d="M0 7h36M30 1l7 6-7 6" fill="none" stroke="currentColor" stroke-width="2"/></svg></div>
+      <div class="file"><div class="nm">nav.json</div><div class="sz" id="fNav">walkable grid</div></div>
+      <div class="file arrow"><svg viewBox="0 0 40 14"><path d="M0 7h36M30 1l7 6-7 6" fill="none" stroke="currentColor" stroke-width="2"/></svg></div>
+      <div class="file"><div class="nm">pois.json</div><div class="sz" id="fPoi">places, zones</div></div>
+    </div>
+    <div class="abs cap" style="left:112px;top:962px">time →</div>
+  </section>
+
+  <!-- 05 reconstruction -->
+  <section class="slide s5" data-title="Reconstruction">
+    <div class="eyebrow">Reconstruction</div>
+    <h2 class="h"><span class="ln"><span>Real room,</span></span><span class="ln b"><span>live in 3D.</span></span></h2>
+    <p class="lede" data-s>This is the actual LiDAR scan, loaded into the page now. Textured, to scale in metres, with the ceiling cut away so you can see in.</p>
+    <div class="abs stats">
+      <div class="stat" data-s><div class="v" id="stPts">400k</div><div class="cap k">points</div></div>
+      <div class="stat" data-s><div class="v" id="stVtx">219k</div><div class="cap k">mesh vertices</div></div>
+      <div class="stat" data-s><div class="v" id="stWall">17</div><div class="cap k">walls found</div></div>
+    </div>
+    <div class="card stage3d" data-s>
+      <div class="ld" id="ld3"><span class="cap">Loading model</span></div>
+      <canvas id="cv3"></canvas>
+      <div class="cap" id="cap3">default_model · drag to orbit</div>
+    </div>
+  </section>
+
+  <!-- 06 grid -->
+  <section class="slide s6" data-title="Walkable grid">
+    <div class="eyebrow">Walkable grid</div>
+    <h2 class="h"><span class="ln"><span>The floor,</span></span><span class="ln b"><span>as a grid.</span></span></h2>
+    <p class="lede" data-s>Every 5 cm cell stores its clearance from the nearest wall or furniture. A* then prefers the middle of a gap and never cuts a corner.</p>
+    <div class="abs legend" data-s><span class="cap">Clearance</span><span style="display:flex;gap:3px" id="legSw"></span><span class="cap" id="legTxt">25 cm → 1.2 m</span></div>
+    <div class="abs counts">
+      <div class="stat" data-s><div class="v" id="gExp">0</div><div class="cap k">cells explored</div></div>
+      <div class="stat" data-s><div class="v" id="gLen">0 m</div><div class="cap k">route length</div></div>
+      <div class="stat" data-s><div class="v" id="gMs">0 ms</div><div class="cap k">search time</div></div>
+    </div>
+    <div class="card gridcard" data-s>
+      <canvas id="gridCv"></canvas>
+      <div class="cap">cost = length × (1 + 0.3 m / clearance)</div>
+    </div>
+  </section>
+
+  <!-- 07 search -->
+  <section class="slide s7" data-title="Search and POIs">
+    <div class="eyebrow">Search and places</div>
+    <h2 class="h"><span class="ln"><span>Search that</span></span><span class="ln b"><span>forgives.</span></span></h2>
+    <p class="lede" data-s>Fuzzy matching over names, categories and aliases. Say it or type it. "Nearest" ranks by how far you'd actually walk, not by straight line.</p>
+    <div class="card mini" style="left:112px" data-s><div class="cap k">Typos</div><div class="ex"><em>dooor</em> finds<br>Main door</div><p>Fuzzy match, weak hits dropped.</p></div>
+    <div class="card mini" style="left:388px" data-s><div class="cap k">Synonyms</div><div class="ex">couch = sofa<br>wc = toilet<br>bin = dustbin</div><p>A curated list, matched strictly.</p></div>
+    <div class="card mini" style="left:664px" data-s><div class="cap k">Nearest</div><div class="ex"><em>nearest</em> door</div><p>Walking distance from where you stand.</p></div>
+    <div class="card srch" data-s>
+      <div class="box"><span data-icon="searchL"></span><span><span id="typed"></span><span class="caret"></span></span></div>
+      <div class="res" id="results"></div>
+      <div class="voice">
+        <div class="cap k">Voice search</div>
+        <div class="say"><span class="mic" data-icon="micL"></span><span id="said"></span></div>
+        <div class="parsed" id="parsed"></div>
+      </div>
+      <div class="voice share">
+        <div class="cap k">Share a search</div>
+        <div class="link">/?q=dustbin&amp;go=1&amp;from=side%20door#default_model</div>
+        <p>Opens the scan with the route drawn. Every place sheet also makes a QR code.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 08 navigation -->
+  <section class="slide s8" data-title="Navigation">
+    <div class="eyebrow">Navigation</div>
+    <h2 class="h"><span class="ln"><span>Routes that</span></span><span class="ln b"><span>go around.</span></span></h2>
+    <p class="lede" data-s>Walls and furniture block the route, doorways stay open. Step off it and the route is recalculated from where you stand.</p>
+    <div class="card sheet" data-s id="sheet">
+      <div class="top"><span class="eta" id="shEta">0 s</span><span class="dist" id="shDist"></span><span class="via" id="shVia"></span></div>
+      <ol id="shSteps"></ol>
+    </div>
+    <div class="abs chips">
+      <div class="chip" data-s><b>Preview</b><span>The camera flies the route first.</span></div>
+      <div class="chip" data-s><b>Walkthrough</b><span>First person, with live turn cards.</span></div>
+      <div class="chip" data-s><b>Voice</b><span>Spoken guidance, optional.</span></div>
+    </div>
+    <div class="card gridcard" style="left:1128px" data-s>
+      <canvas id="navCv"></canvas>
+      <div class="toast" id="toast">Off route. Rerouting</div>
+      <div class="cap" id="navCap">Side door to Dustbin</div>
+    </div>
+  </section>
+
+  <!-- 09 AR -->
+  <section class="slide s9" data-title="AR navigation">
+    <div class="eyebrow">AR navigation</div>
+    <h2 class="h"><span class="ln"><span>Scan a marker.</span></span><span class="ln b"><span>Follow the floor.</span></span></h2>
+    <div class="card diagram" data-s>
+      <svg viewBox="0 0 880 520" id="arSvg">
+        <defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 1L9 5L0 9z" fill="#0b1220"/></marker>
+        <marker id="ahb" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 1L9 5L0 9z" fill="#2b50f6"/></marker></defs>
+        <!-- scan space -->
+        <g id="arScan" font-family="JetBrains Mono, monospace" font-size="13" letter-spacing="1.6" fill="#8a93a6">
+          <path d="M60 460 H150" stroke="#b6bdcd" stroke-width="2" marker-end="url(#ah)" style="stroke:#8a93a6"/>
+          <path d="M60 460 V370" stroke="#8a93a6" stroke-width="2" marker-end="url(#ah)"/>
+          <text x="156" y="465">X</text><text x="55" y="358">Z</text>
+          <text x="60" y="492">SCAN SPACE</text>
+        </g>
+        <path id="arWall" d="M230 70 H700" stroke="#0b1220" stroke-width="9" stroke-linecap="round"/>
+        <g id="arMarker"><rect x="440" y="52" width="40" height="40" rx="6" fill="#fff" stroke="#2b50f6" stroke-width="3"/><path d="M449 61h8v8h-8zM463 61h8v8h-8zM449 75h8v8h-8zM463 83h8v-8h-8z" fill="#2b50f6"/></g>
+        <path id="arFace" d="M460 108 V166" stroke="#0b1220" stroke-width="2.5" marker-end="url(#ah)"/>
+        <text id="arFaceT" x="444" y="146" text-anchor="end" font-family="JetBrains Mono, monospace" font-size="13" letter-spacing="1.6" fill="#0b1220">FACING (YAW)</text>
+        <g id="arOff"><path d="M508 92 V232" stroke="#8a93a6" stroke-width="1.5" stroke-dasharray="4 6"/><text x="520" y="168" font-family="JetBrains Mono, monospace" font-size="13" letter-spacing="1.6" fill="#8a93a6">0.4 M</text></g>
+        <!-- phone at marker -->
+        <g transform="translate(460 232)"><g id="arPhone"><path d="M0 0 L-46 -64 A80 80 0 0 1 46 -64 Z" fill="#2b50f6" opacity=".12"/><circle r="15" fill="#2b50f6" stroke="#fff" stroke-width="4"/></g></g>
+        <!-- xr frame -->
+        <g id="arXr" transform="translate(460 232)" opacity="0.9"><g id="arXrRot" transform="rotate(-32)"><path d="M0 0 H92" stroke="#2b50f6" stroke-width="3" marker-end="url(#ahb)"/><path d="M0 0 V92" stroke="#2b50f6" stroke-width="3" marker-end="url(#ahb)"/><text x="98" y="-8" font-family="JetBrains Mono, monospace" font-size="13" letter-spacing="1.6" fill="#2b50f6">X</text><text x="8" y="116" font-family="JetBrains Mono, monospace" font-size="13" letter-spacing="1.6" fill="#2b50f6">Z</text></g></g>
+        <text id="arXrT" x="380" y="214" text-anchor="end" font-family="JetBrains Mono, monospace" font-size="13" letter-spacing="1.6" fill="#2b50f6">XR ORIGIN</text>
+        <!-- route -->
+        <path id="arRoute" d="M446 252 C420 300 380 372 320 380 H250" fill="none" stroke="#2b50f6" stroke-width="5" stroke-linecap="round" stroke-dasharray="2 16"/>
+        <g id="arDest" transform="translate(236 380)"><circle r="13" fill="#2b50f6"/><circle r="5" fill="#fff"/></g>
+        <text id="arDestT" x="236" y="418" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="13" letter-spacing="1.6" fill="#0b1220">DESTINATION</text>
+        <!-- transform label -->
+        <g id="arEq"><rect x="560" y="330" width="290" height="150" rx="16" fill="#f3f5f9"/><text x="580" y="362" font-family="JetBrains Mono, monospace" font-size="13" letter-spacing="1.6" fill="#2b50f6">XR → SCAN SPACE</text>
+          <text x="580" y="396" font-family="JetBrains Mono, monospace" font-size="17" fill="#0b1220">rotate by yaw</text><text x="580" y="424" font-family="JetBrains Mono, monospace" font-size="17" fill="#0b1220">translate to (x, z)</text><text x="580" y="458" font-family="JetBrains Mono, monospace" font-size="13" fill="#8a93a6">floor: local-floor</text></g>
+      </svg>
+    </div>
+    <div class="abs phone" data-s>
+      <div class="scr">
+        <svg class="floor" viewBox="0 0 296 440" preserveAspectRatio="none"><rect width="296" height="440" fill="#e8ecf5"/><g id="chev" fill="#2b50f6"></g></svg>
+        <div class="hud"><div class="arr" data-icon="left"></div><div><b>Turn left, walk 4.2 m</b><span>THEN ARRIVE AT DUSTBIN</span></div></div>
+        <div class="rem"><span>Remaining</span>9 m · 8 s</div>
+      </div>
+    </div>
+    <div class="abs cap" style="left:1020px;top:990px;width:320px;text-align:center;font-size:12px">HUD layout, not a screenshot</div>
+    <div class="abs flow">
+      <div class="f" data-s><i>1</i><b>Stand at a marker</b><span>A printed QR holds the scan id, position and facing.</span></div>
+      <div class="f" data-s><i>2</i><b>Point and calibrate</b><span>The first AR frame maps XR space to scan space.</span></div>
+      <div class="f" data-s><i>3</i><b>Follow chevrons</b><span>Route drawn on the floor, plus a HUD arrow and steps.</span></div>
+      <div class="f" data-s><i>4</i><b>Off path? Reroute</b><span>More than 1 m away and A* runs again.</span></div>
+    </div>
+    <p class="abs note" data-s>Android Chrome with ARCore. iPhone has no WebXR, so it gets a 2D route with a compass.</p>
+  </section>
+
+  <!-- 10 live demo -->
+  <section class="slide s10" data-title="Live demo">
+    <div class="eyebrow">Live demo</div>
+    <h2 class="h"><span class="ln"><span>Live demo.</span></span><span class="ln b"><span>Try it now.</span></span></h2>
+    <div class="card url" data-s>room3d.kathrinaelangbam.xyz</div>
+    <div class="abs todo">
+      <div data-s><b>01</b><span>Search "nearest door"</span></div>
+      <div data-s><b>02</b><span>Directions, then Preview</span></div>
+      <div data-s><b>03</b><span>Walk it in first person</span></div>
+      <div data-s><b>04</b><span>Open AR on the phone</span></div>
+    </div>
+    <div class="card qr" data-s><div class="code" id="qrBox"></div><div class="cap">Scan to open on your phone</div></div>
+  </section>
+
+  <!-- 11 numbers -->
+  <section class="slide s11" data-title="Numbers">
+    <div class="eyebrow">Numbers and scale</div>
+    <h2 class="h"><span class="ln"><span>Measured,</span></span><span class="ln b"><span>not guessed.</span></span></h2>
+    <div class="abs nums">
+      <div class="num" data-s><div class="cap k">Import</div><div class="v">2.4<small>s</small></div><div class="d">.glb to scene, points and nav grid</div></div>
+      <div class="num" data-s><div class="cap k">Nav grid build</div><div class="v">157<small>ms</small></div><div class="d">from 399,998 points and 17 walls</div></div>
+      <div class="num" data-s><div class="cap k">Grid</div><div class="v">251×362</div><div class="d">90,862 cells at 5 cm</div></div>
+      <div class="num" data-s><div class="cap k">Walkable</div><div class="v">130<small>m²</small></div><div class="d">52,165 cells, body radius 25 cm</div></div>
+      <div class="num" data-s><div class="cap k">A* route</div><div class="v">4<small>ms</small></div><div class="d">median of 400 random routes, worst 49 ms</div></div>
+      <div class="num" data-s><div class="cap k">Mesh, full</div><div class="v">13.1<small>MB</small></div><div class="d">Polycam model.glb, 219,023 vertices</div></div>
+      <div class="num" data-s><div class="cap k">Mesh, lite</div><div class="v" id="liteV"><span class="tbd">[TBD]</span></div><div class="d" id="liteD">compressed copy, chosen before download</div></div>
+      <div class="num" data-s><div class="cap k">Capture time</div><div class="v"><span class="tbd">[TBD]</span></div><div class="d">per 100 m², and largest venue tested</div></div>
+    </div>
+    <div class="abs cap src" data-s>Measured on the demo scan, laptop CPU, Node 20 for A*. The grid costs one byte per cell: 1,000 m² is 400,000 cells.</div>
+  </section>
+
+  <!-- 12 thanks -->
+  <section class="slide s12" data-title="Thanks">
+    <div class="eyebrow">Thank you</div>
+    <h2 class="h"><span class="ln"><span>Questions?</span></span><span class="ln b"><span>Ask away.</span></span></h2>
+    <div class="abs tcards">
+      <div class="tc" data-s><div class="cap k">Team</div><div class="v">teamFaah()</div><div class="m">TM-9BC96CFC43E<br>Namma Space · Techfest 2026-27</div></div>
+      <div class="tc" data-s><div class="cap k">Live app</div><div class="v">Open the scan</div><div class="m">room3d.kathrinaelangbam.xyz<br>/#default_model</div></div>
+      <div class="tc" data-s><div class="cap k">Code</div><div class="v">Open source</div><div class="m">github.com/pranjal-kumar-0<br>/namma-space</div></div>
+    </div>
+  </section>
+
+  <div id="foot"><span><b>Room3D</b> · teamFaah()</span><span id="count"><b>01</b> / 12</span></div>
+  <div id="bar"><i></i></div>
+</div>
+</div>
+<aside id="notes" aria-live="polite"></aside>
+<div id="hint">← → navigate · F fullscreen · N notes</div>
+<script type="module" src="ppt.js"></script>
+</body>
+</html>
