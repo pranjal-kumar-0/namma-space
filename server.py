@@ -281,7 +281,8 @@ class Poi(BaseModel):
     category: str = "other"
     aliases: list[str] = []
     pos: list[float] | None = None
-    kind: str | None = None                  # "zone" for a named floor area
+    kind: str | None = None                  # "zone" for a named floor area, "anchor" for a printed AR marker
+    yaw: float | None = None                 # anchor only: the way the marker faces, atan2(dx, dz) in the floor plane
     polygon: list[list[float]] | None = None  # zone outline, [[x, z], ...]
 
 
@@ -336,8 +337,9 @@ def put_poi(job_id: str, poi: Poi):
     d = scan_dir(job_id)
     name = poi.name.strip()[:60]
     zone = poi.kind == "zone" or poi.polygon is not None
-    if poi.kind not in (None, "", "place", "zone"):
-        raise HTTPException(400, "kind must be \"zone\" or left out.")
+    anchor = poi.kind == "anchor" and not zone
+    if poi.kind not in (None, "", "place", "zone", "anchor"):
+        raise HTTPException(400, "kind must be \"zone\", \"anchor\" or left out.")
     if not name:
         raise HTTPException(400, "A place needs a name.")
     extra = {}
@@ -357,13 +359,17 @@ def put_poi(job_id: str, poi: Poi):
         if not poi.pos or len(poi.pos) != 3:
             raise HTTPException(400, "A place needs a name and a position.")
         pos = poi.pos
+        if anchor:
+            if poi.yaw is None or not math.isfinite(poi.yaw):
+                raise HTTPException(400, "An AR marker needs the direction it faces (yaw).")
+            extra = {"kind": "anchor", "yaw": round(poi.yaw, 4)}
     if not all(math.isfinite(float(v)) for v in pos):
         raise HTTPException(400, "The position must be numbers.")
     with pois_lock:
         pois = load_pois(d)
         old = next((p for p in pois if p["id"] == poi.id), None) if poi.id else None
-        base = {k: v for k, v in (old or {}).items() if k not in ("kind", "polygon", "object")} if zone \
-            else {k: v for k, v in (old or {}).items() if k not in ("kind", "polygon")}
+        base = {k: v for k, v in (old or {}).items() if k not in ("kind", "polygon", "object", "yaw")} if zone \
+            else {k: v for k, v in (old or {}).items() if k not in ("kind", "polygon", "yaw")}
         new = {**base, "id": poi.id or uuid.uuid4().hex[:8], "name": name,
                "category": re.sub(r"[^a-z]", "", poi.category.lower())[:20] or "other",
                "aliases": [a.strip()[:40] for a in poi.aliases if a.strip()][:10],

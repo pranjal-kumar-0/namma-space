@@ -70,6 +70,13 @@ def test_api():
         r = c.post("/api/scans/s/pois", json={"name": "Pin", "pos": [1, 0, 1]})
         assert r.status_code == 200 and "polygon" not in r.json(), "plain places still work"
         assert c.delete(f"/api/scans/s/pois/{z['id']}").status_code == 200
+        # AR markers: a place with a facing direction
+        a = c.post("/api/scans/s/pois", json={"name": "Door marker", "category": "anchor", "kind": "anchor",
+                                              "pos": [1, 0, 2], "yaw": 1.5708})
+        assert a.status_code == 200 and a.json()["kind"] == "anchor" and a.json()["yaw"] == 1.5708, a.text
+        assert c.post("/api/scans/s/pois", json={"name": "No facing", "kind": "anchor", "pos": [1, 0, 2]}).status_code == 400
+        r = c.post("/api/scans/s/pois", json={"id": a.json()["id"], "name": "Door marker", "pos": [1, 0, 2]})
+        assert "yaw" not in r.json() and "kind" not in r.json(), "a plain edit drops the anchor fields"
         del server.jobs["s"]
 
 
