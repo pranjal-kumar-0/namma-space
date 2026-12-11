@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='4' fill='%232563eb'/%3E%3Ccircle cx='8' cy='8' r='3' fill='%23fff'/%3E%3C/svg%3E">
+<title>AR markers</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root { --text: #0f172a; --text-2: #64748b; --accent: #2563eb; --border: rgba(15, 23, 42, .12); --canvas: #eef0f3;
+    --font: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.5 var(--font); color: var(--text); background: var(--canvas); -webkit-font-smoothing: antialiased; }
+  .bar { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 16px; padding: 12px 20px; background: #fff;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, .06), 0 4px 12px rgba(15, 23, 42, .06); }
+  .bar h1 { margin: 0; font-size: 16px; font-weight: 600; }
+  .bar p { margin: 0; color: var(--text-2); flex: 1; }
+  .btn { height: 38px; padding: 0 16px; border: 1px solid var(--accent); border-radius: 10px; background: var(--accent); color: #fff;
+    font: inherit; font-weight: 600; cursor: pointer; }
+  .btn:hover { background: #1d4ed8; }
+  .empty { max-width: 460px; margin: 80px auto; padding: 24px; background: #fff; border-radius: 16px; text-align: center;
+    box-shadow: 0 2px 4px rgba(15, 23, 42, .04), 0 12px 24px rgba(15, 23, 42, .08); }
+  .empty h2 { margin: 0 0 6px; font-size: 18px; }
+  .empty p { margin: 0; color: var(--text-2); }
+  .empty a { color: var(--accent); font-weight: 500; }
+  /* one A4 sheet per marker */
+  .page { width: 210mm; height: 297mm; margin: 20px auto; padding: 18mm 16mm; background: #fff; display: flex; flex-direction: column;
+    align-items: center; text-align: center; box-shadow: 0 2px 4px rgba(15, 23, 42, .04), 0 12px 24px rgba(15, 23, 42, .1); break-after: page; }
+  .brand { display: flex; align-items: center; gap: 8px; align-self: flex-start; font-weight: 600; font-size: 14pt; }
+  .brand i { width: 8mm; height: 8mm; border-radius: 2.4mm; background: var(--accent); display: grid; place-items: center; }
+  .brand i::after { content: ''; width: 2.8mm; height: 2.8mm; border-radius: 50%; background: #fff; }
+  .kicker { margin-top: 14mm; color: var(--accent); font-weight: 600; font-size: 14pt; letter-spacing: .02em; }
+  .name { margin: 2mm 0 0; font-size: 40pt; line-height: 1.1; font-weight: 700; letter-spacing: -.02em; }
+  .qr { margin: 12mm 0 10mm; width: 150mm; height: 150mm; padding: 6mm; border: 0.6mm solid var(--text); border-radius: 6mm; }
+  .qr svg { width: 100%; height: 100%; }
+  .how { font-size: 16pt; font-weight: 600; }
+  .sub { margin-top: 3mm; font-size: 12pt; color: var(--text-2); max-width: 150mm; }
+  .foot { margin-top: auto; font-size: 9pt; color: var(--text-2); word-break: break-all; }
+  @page { size: A4; margin: 0; }
+  @media print {
+    body { background: #fff; }
+    .bar { display: none; }
+    .page { margin: 0; box-shadow: none; }
+  }
+</style>
+</head>
+<body>
+<div class="bar" id="bar" hidden><h1 id="title">AR markers</h1><p id="count"></p><button class="btn" onclick="print()">Print</button></div>
+<div id="pages"></div>
+<script type="module">
+import qrcode from 'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/+esm';
+
+const params = new URLSearchParams(location.search), scan = params.get('scan'), only = params.get('anchor');
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const root = document.getElementById('pages');
+
+function qrSvg(text) {
+  const qr = qrcode(0, 'M');
+  qr.addData(text, 'Byte');
+  qr.make();
+  const n = qr.getModuleCount(), q = 1;
+  let d = '';
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) d += `M${c + q} ${r + q}h1v1h-1z`;
+  return `<svg viewBox="0 0 ${n + 2 * q} ${n + 2 * q}" shape-rendering="crispEdges" role="img" aria-label="QR code"><rect width="100%" height="100%" fill="#fff"/><path d="${d}" fill="#0f172a"/></svg>`;
+}
+function empty(title, text) {
+  root.innerHTML = `<div class="empty"><h2>${esc(title)}</h2><p>${text}</p></div>`;
+}
+
+(async () => {
+  if (!scan) return empty('No scan chosen', 'Open this page as <b>markers.html?scan=&lt;scan id&gt;</b>, or use the AR markers link in the viewer settings.');
+  let pois, job;
+  try {
+    pois = await fetch(`/api/scans/${encodeURIComponent(scan)}/pois`).then((r) => { if (!r.ok) throw r; return r.json(); });
+    job = await fetch(`/api/jobs/${encodeURIComponent(scan)}`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  } catch { return empty('Couldn’t load this scan', 'Check the scan id in the address.'); }
+  let anchors = pois.filter((p) => p.kind === 'anchor');
+  if (only) anchors = anchors.filter((a) => a.id === only);
+  const where = job?.name || scan;
+  document.getElementById('title').textContent = `AR markers, ${where}`;
+  if (!anchors.length) {
+    return empty('No AR markers yet', `Open <a href="/#${encodeURIComponent(scan)}">${esc(where)}</a>, press <b>Add AR marker</b>, click the floor where the marker will be taped, then click the way it faces.`);
+  }
+  document.getElementById('bar').hidden = false;
+  document.getElementById('count').textContent = `${anchors.length} marker${anchors.length > 1 ? 's' : ''}, one A4 page each`;
+  root.innerHTML = anchors.map((a) => {
+    const link = `${location.origin}/ar.html?scan=${encodeURIComponent(scan)}&anchor=${encodeURIComponent(a.id)}`;
+    return `<section class="page">
+      <div class="brand"><i></i>Room3D</div>
+      <div class="kicker">AR navigation marker</div>
+      <h2 class="name">${esc(a.name)}</h2>
+      <div class="qr">${qrSvg(link)}</div>
+      <div class="how">Tape at chest height, facing the room</div>
+      <div class="sub">Open the camera on an Android phone, scan this code, choose where to go, then point the phone straight at the marker and tap Start AR.</div>
+      <div class="foot">${esc(link)}</div>
+    </section>`;
+  }).join('');
+})();
+</script>
+</body>
+</html>
