@@ -278,5 +278,31 @@
    0.0,
    -6.063
   ]
+ },
+ {
+  "id": "anchor-main-door",
+  "name": "Main door",
+  "category": "anchor",
+  "aliases": [],
+  "pos": [
+   0.741,
+   0.0,
+   -4.391
+  ],
+  "kind": "anchor",
+  "yaw": 0.0
+ },
+ {
+  "id": "anchor-side-door",
+  "name": "Side door",
+  "category": "anchor",
+  "aliases": [],
+  "pos": [
+   -2.45,
+   0.0,
+   -2.05
+  ],
+  "kind": "anchor",
+  "yaw": 0.0
  }
 ]
