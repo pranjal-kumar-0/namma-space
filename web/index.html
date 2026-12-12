@@ -245,6 +245,9 @@
   .slider { display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; padding: 6px 16px; font-size: 14px; }
   .slider output { font-size: 13px; color: var(--text-2); font-variant-numeric: tabular-nums; }
   .slider input { grid-column: 1 / -1; width: 100%; accent-color: var(--accent); margin: 2px 0; }
+  a.btn { text-decoration: none; }
+  .menu-link { display: flex; align-items: center; justify-content: space-between; padding: 7px 16px; color: var(--accent); font-weight: 500; text-decoration: none; }
+  .menu-link:hover { background: var(--hover); }
   .hint { font-size: 12px; color: var(--text-2); margin: 2px 16px 0; }
   .scan-top { padding: 4px 16px 10px; display: grid; gap: 10px; }
   .scan { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 16px; border: 0; background: none; text-align: left; }
@@ -297,6 +300,12 @@
   .pin:hover { transform: translateX(-50%) scale(1.06); }
   .poi.far .pin { padding: 0 4px; }
   .poi.far .pin span { display: none; }
+  .poi.anchor .pin { height: 24px; padding: 0 3px; box-shadow: 0 0 0 1.5px var(--accent), 0 2px 6px rgba(15, 23, 42, .16); }
+  .poi.anchor .pin i { width: 18px; height: 18px; }
+  .poi.anchor .pin i svg { width: 12px; height: 12px; }
+  .poi.anchor .pin span { display: none; }
+  .poi.anchor.sel .pin, .poi.anchor .pin:hover { padding: 0 9px 0 3px; }
+  .poi.anchor.sel .pin span, .poi.anchor .pin:hover span { display: inline; }
   .poi.dest .pin i { background: var(--dest); }
   .poi.dest .pin { font-weight: 600; }
   .poi.sel .pin { background: var(--accent); color: #fff; }
@@ -437,7 +446,7 @@
   body.walking .poi.zone:not(.hot):not(.dest) .zl { opacity: .55; }
   body.zone-hover #view { cursor: pointer; }
   body.drawing #view, body.drawing.zone-hover #view { cursor: crosshair; }
-  body.drawing .poi .pin, body.drawing .poi .zl { pointer-events: none; }
+  body.drawing .poi .pin, body.drawing .poi .zl, body.anchoring .poi .pin, body.anchoring .poi .zl { pointer-events: none; }
   .zone-tag { margin-left: 6px; font-size: 11px; font-weight: 600; color: var(--text-2); background: var(--subtle); border: 1px solid var(--border);
     padding: 1px 6px; border-radius: 6px; vertical-align: 1px; }
 
@@ -633,6 +642,7 @@
       <button class="tool" id="topView" data-tip="Top view" aria-label="Top view"><i data-icon="topL"></i></button>
       <button class="tool" id="addPlace" data-tip="Add place" aria-label="Add place"><i data-icon="addL"></i></button>
       <button class="tool" id="addZone" data-tip="Add zone" aria-label="Add zone"><i data-icon="zoneL"></i></button>
+      <button class="tool" id="addAnchor" data-tip="Add AR marker" aria-label="Add AR marker"><i data-icon="qrL"></i></button>
       <button class="tool" id="tourBtn" data-tip="Replay the filmed walk" aria-label="Tour" hidden><i data-icon="tourL"></i></button>
     </div>
     <div class="group float">
@@ -674,6 +684,11 @@
         <legend>Walking</legend>
         <label class="check">Head bob and run zoom <input type="checkbox" id="headBob" checked></label>
         <label class="check" id="voiceRow" hidden>Voice guidance <input type="checkbox" id="voiceGuide"></label>
+      </fieldset>
+      <fieldset>
+        <legend>AR navigation</legend>
+        <label class="check">Show AR markers in search <input type="checkbox" id="showAnchors"></label>
+        <a class="menu-link" id="markersLink" href="markers.html" target="_blank" rel="noopener">Print AR markers</a>
       </fieldset>
       <fieldset>
         <legend>Adjust</legend>
@@ -1397,6 +1412,7 @@ async function openScan(job) {
     + `ceiling ${sc.ceiling_height.toFixed(2)} m, floor ${fw.toFixed(1)} × ${fd.toFixed(1)} m`;
   $('scanMeta').textContent = `Floor ${fw.toFixed(1)} × ${fd.toFixed(1)} m`;
   const id = encodeURIComponent(job.id);
+  $('markersLink').href = `markers.html?scan=${id}`;
   $('downloads').hidden = false;
   $('downloads').innerHTML = `<a href="/results/${id}/points.ply?download=1">Point cloud .ply</a>
     <a href="/results/${id}/scene.json?download=1">Layout .json</a>`
@@ -1426,6 +1442,7 @@ function applyToggles() {
   N.pins.forEach((p) => { if (!Z.isZone(p.userData.poi)) p.visible = $('L-pins').checked; });
 }
 document.querySelectorAll('[data-pane=view] input[type=checkbox]').forEach((c) => c.addEventListener('change', applyToggles));
+$('showAnchors').addEventListener('change', () => { if (currentScan) setPois(N.all); });
 $('psize').oninput = () => {
   $('psizeOut').textContent = $('psize').value;
   layers.points.children.forEach((p) => (p.material.size = $('psize').value / 100));
@@ -1473,7 +1490,7 @@ $('cuts').addEventListener('click', (e) => {
 // ================================================================ places + navigation
 // N.start is where routes begin ("You" on the floor) unless you are walking; N.field is the walking distance
 // from there to every cell, for the distances shown next to places and for "nearest ...".
-const N = { grid: null, pois: [], pins: [], pointPins: [], zones: [], search: () => [], start: null, field: null, dest: null, route: null,
+const N = { grid: null, pois: [], all: [], anchorMeshes: [], pins: [], pointPins: [], zones: [], search: () => [], start: null, field: null, dest: null, route: null,
   sel: null, placing: false, arrived: false, lastReroute: 0, mapBase: null, mapDirty: true, fieldAt: null, fieldFrom: '' };
 const routeG = new THREE.Group();
 scene.add(routeG);
@@ -1595,12 +1612,43 @@ function deepLink() {
   if (p.get('go') === '1' && N.grid) navigateTo(h.poi);
 }
 
-function setPois(pois) {
+// AR markers (kind "anchor") are pins and floor arrows, but only appear in search and lists when the setting is on.
+const isAnchor = (p) => p?.kind === 'anchor';
+const arrowGeo = (() => {      // a flat arrow on the floor pointing +z, 0.7 m long
+  const pts = [[-0.035, 0], [0.035, 0], [0.035, 0.46], [-0.035, 0.46], [0.13, 0.46], [-0.13, 0.46], [0, 0.72]];
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pts.flatMap(([x, z]) => [x, 0, z]), 3));
+  g.setIndex([0, 1, 2, 0, 2, 3, 4, 5, 6]);
+  return g;
+})();
+const anchorMat = new THREE.MeshBasicMaterial({ color: 0x2563eb, side: THREE.DoubleSide, depthTest: false });
+const anchorRing = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide, depthTest: false });
+function anchorArrow(x, z, yaw) {
+  const g = new THREE.Group();
+  const dot = new THREE.Mesh(new THREE.CircleGeometry(0.1, 24).rotateX(-Math.PI / 2), anchorMat), halo = new THREE.Mesh(new THREE.CircleGeometry(0.15, 24).rotateX(-Math.PI / 2), anchorRing);
+  const arrow = new THREE.Mesh(arrowGeo, anchorMat);
+  halo.position.y = 0.03; dot.position.y = 0.032; arrow.position.y = 0.034;
+  for (const m of [halo, dot, arrow]) m.renderOrder = 9;
+  g.add(halo, dot, arrow);
+  g.position.set(x, 0, z); g.rotation.y = yaw;
+  return g;
+}
+function setPois(all) {
+  N.all = all;
+  const pois = all.filter((p) => !isAnchor(p) || $('showAnchors').checked);
   N.pois = pois;
+  for (const m of N.anchorMeshes || []) layers.pins.remove(m);
+  N.anchorMeshes = [];
   for (const p of N.pins) { p.element.remove(); p.parent?.remove(p); }
   for (const z of [...layers.zones.children]) { z.traverse((o) => { o.geometry?.dispose(); o.material?.dispose?.(); }); layers.zones.remove(z); }
   N.zones = [];
-  N.pins = pois.map((p) => {
+  N.pins = all.map((p) => {
+    if (isAnchor(p)) {
+      const pin = makePin(p, (q) => openCard(q, true));
+      pin.element.classList.add('anchor'); layers.pins.add(pin);
+      const m = anchorArrow(p.pos[0], p.pos[2], p.yaw || 0); layers.pins.add(m); N.anchorMeshes.push(m);
+      return pin;
+    }
     if (Z.isZone(p)) {
       // a zone is a tinted floor region plus its name; the label sits in the zones layer so it hides with it
       const g = Z.makeZoneMesh(p, catColor(p.category));
@@ -1614,7 +1662,7 @@ function setPois(pois) {
   N.pointPins = N.pins.filter((p) => !Z.isZone(p.userData.poi));
   N.search = makeSearch(pois);
   if (N.dest) N.dest = pois.find((p) => p.id === N.dest.id) || null;
-  if (N.sel) N.sel = pois.find((p) => p.id === N.sel.id) || null;
+  if (N.sel) N.sel = all.find((p) => p.id === N.sel.id) || null;
   applyToggles();
   N.mapDirty = true;
   renderPlaces(); renderRoute();
@@ -1930,14 +1978,15 @@ for (const ev of ['keydown', 'pointerdown', 'wheel']) {
 // ---------------------------------------------------------------- place sheet
 const I = {
   x: icon('xs'), chev: icon('chevUp'), dir: icon('directions'), locate: icon('locate'), edit: icon('editL'), del: icon('delL'),
-  qr: icon('qrL'), zone: icon('zoneL'),
+  qr: icon('qrL'), zone: icon('zoneL'), ar: icon('preview'),
 };
 const sheetHead = (title, sub = '', chip = '') => `<div class="vh">${chip}<div class="vt"><h2>${title}</h2>${sub ? `<p>${sub}</p>` : ''}</div>
   <div class="acts"><button class="ib collapse" aria-label="Collapse panel">${I.chev}</button><button class="ib x" aria-label="Close">${I.x}</button></div></div>`;
 function openCard(poi, focus) {
   N.sel = poi;
-  if (qrFor !== poi.id) closeQr();
+  if (qrFor?.split('#')[0] !== poi.id) closeQr();
   N.pins.forEach((p) => p.element.classList.toggle('sel', p.userData.poi.id === poi.id));
+  if (isAnchor(poi)) return openAnchorCard(poi, focus);
   const zone = Z.isZone(poi);
   // the sheet quotes the real route (string-pulled), the list uses the quicker grid distance field
   const inside = zone && N.fieldAt && Z.inPoly(poi.polygon, ...N.fieldAt);
@@ -1953,13 +2002,24 @@ function openCard(poi, focus) {
     ${poi.aliases?.length ? `<div class="aka">${poi.aliases.slice(0, 4).map((a) => `<span>${esc(a)}</span>`).join('')}</div>` : ''}
     <div class="place-acts"><button class="btn primary lg" data-a="go" ${N.grid && !inside ? '' : 'disabled'}>${I.dir}Directions</button>
       <button class="btn lg" data-a="from" ${N.grid ? '' : 'disabled'} title="Start routes from here">${I.locate}Start here</button></div>
-    <div class="place-foot"><button class="btn ghost sm" data-a="share" aria-haspopup="dialog">${I.qr}Share</button><button class="btn ghost sm" data-a="edit">${I.edit}Edit</button>${saved ? `<button class="btn ghost sm danger" data-a="del">${I.del}Delete</button>` : ''}</div>
+    <div class="place-foot"><button class="btn ghost sm" data-a="share" aria-haspopup="dialog">${I.qr}Share</button><button class="btn ghost sm" data-a="ar" aria-haspopup="dialog" title="Open AR navigation to this place on a phone">${I.ar}AR</button><button class="btn ghost sm" data-a="edit">${I.edit}Edit</button>${saved ? `<button class="btn ghost sm danger" data-a="del">${I.del}Delete</button>` : ''}</div>
   </div>`;
   if (sheetView !== 'place') setView('place');
   if (focus && zone) {
     const b = Z.bounds(poi.polygon), span = Math.max(b.x1 - b.x0, b.z1 - b.z0);
     fly(new THREE.Vector3((b.x0 + b.x1) / 2, 0, (b.z0 + b.z1) / 2), Math.max(7, span * 0.95 + 2) * frameFactor());
   } else if (focus) fly(new THREE.Vector3(poi.pos[0], Math.min(poi.pos[1], 1), poi.pos[2]), 6);
+}
+function openAnchorCard(poi, focus) {
+  const id = encodeURIComponent(currentScan);
+  $('card').innerHTML = sheetHead(esc(poi.name), 'AR marker', catChip('anchor', 'lg')) + `<div class="vb">
+    <div class="place-meta"><span>A printed QR code taped at chest height, facing the way the arrow points. Phones scan it to start AR navigation from here.</span></div>
+    <div class="place-acts"><a class="btn primary lg" data-a="print" href="markers.html?scan=${id}&anchor=${encodeURIComponent(poi.id)}" target="_blank" rel="noopener">${I.qr}Print marker</a>
+      <button class="btn lg" data-a="from" ${N.grid ? '' : 'disabled'} title="Start routes from here">${I.locate}Start here</button></div>
+    <div class="place-foot"><button class="btn ghost sm" data-a="edit">${I.edit}Rename</button><button class="btn ghost sm danger" data-a="del">${I.del}Delete</button></div>
+  </div>`;
+  if (sheetView !== 'place') setView('place');
+  if (focus) fly(new THREE.Vector3(poi.pos[0], 0.5, poi.pos[2]), 5);
 }
 function closeCard() {
   N.sel = null;
@@ -1970,15 +2030,15 @@ function closeCard() {
   if (sheetView === 'place') setView(N.route ? 'route' : 'home');
 }
 function editCard(poi) {
-  const zone = Z.isZone(poi), what = zone ? 'zone' : 'place';
+  const zone = Z.isZone(poi), anchor = isAnchor(poi), what = zone ? 'zone' : anchor ? 'AR marker' : 'place';
   closeQr();
-  const cats = Object.entries(CATEGORIES).map(([k, [l]]) => `<option value="${k}" ${k === (poi.category || 'other') ? 'selected' : ''}>${l}</option>`).join('');
-  const sub = poi.id ? esc(poi.name) : zone ? `${Z.fmtArea(Z.polyArea(poi.polygon))} outlined. Give it a name` : 'Name it so people can find it';
+  const cats = Object.entries(CATEGORIES).filter(([k]) => k !== 'anchor').map(([k, [l]]) => `<option value="${k}" ${k === (poi.category || 'other') ? 'selected' : ''}>${l}</option>`).join('');
+  const sub = poi.id ? esc(poi.name) : anchor ? 'Name the spot where it is taped' : zone ? `${Z.fmtArea(Z.polyArea(poi.polygon))} outlined. Give it a name` : 'Name it so people can find it';
   $('card').innerHTML = sheetHead(poi.id ? `Edit ${what}` : `New ${what}`, sub) + `<div class="vb">
     <form class="form" id="poiForm">
-      <label>Name <input class="input" name="name" required maxlength="60" value="${esc(poi.name || '')}" placeholder="${zone ? 'e.g. Reception' : 'e.g. Meeting room'}"></label>
-      <label>Category <select class="input" name="category">${cats}</select></label>
-      <label><span>Other names <small>separated by commas</small></span><input class="input" name="aliases" value="${esc((poi.aliases || []).join(', '))}" placeholder="e.g. boardroom, conference room"></label>
+      <label>Name <input class="input" name="name" required maxlength="60" value="${esc(poi.name || '')}" placeholder="${zone ? 'e.g. Reception' : anchor ? 'e.g. Main door' : 'e.g. Meeting room'}"></label>
+      ${anchor ? '' : `<label>Category <select class="input" name="category">${cats}</select></label>
+      <label><span>Other names <small>separated by commas</small></span><input class="input" name="aliases" value="${esc((poi.aliases || []).join(', '))}" placeholder="e.g. boardroom, conference room"></label>`}
       ${zone && poi.id ? `<button type="button" class="btn sm" data-a="redraw">${I.zone}Redraw outline</button>` : ''}
       <div class="acts"><button class="btn primary">Save ${what}</button><button type="button" class="btn" data-a="cancel">Cancel</button></div>
     </form></div>`;
@@ -1987,15 +2047,17 @@ function editCard(poi) {
   f.name.focus();
   f.onsubmit = async (e) => {
     e.preventDefault();
-    const body = { id: poi.id, name: f.name.value, category: f.category.value, pos: poi.pos,
-      aliases: f.aliases.value.split(',').map((a) => a.trim()).filter(Boolean) };
+    const body = anchor ? { id: poi.id, name: f.name.value, category: 'anchor', kind: 'anchor', pos: poi.pos, yaw: poi.yaw, aliases: [] }
+      : { id: poi.id, name: f.name.value, category: f.category.value, pos: poi.pos,
+        aliases: f.aliases.value.split(',').map((a) => a.trim()).filter(Boolean) };
     if (zone) Object.assign(body, { kind: 'zone', polygon: poi.polygon });
     try {
       const saved = await savePoi(currentScan, body);
       setPois(await fetchPois(currentScan));
       setPlacing(false);
       clearPending();
-      openCard(N.pois.find((p) => p.id === saved.id) || saved, false);
+      stopAnchor();
+      openCard(N.all.find((p) => p.id === saved.id) || saved, false);
       toast(`Saved ${saved.name}.`);
     } catch (err) { toast(err.message, true); }
   };
@@ -2005,13 +2067,14 @@ $('card').addEventListener('click', async (e) => {
   if (!a) return;
   const poi = N.sel;
   if (a.classList.contains('x')) return closeCard();
-  if (a.dataset.a === 'cancel') { clearPending(); return poi?.id ? openCard(N.pois.find((p) => p.id === poi.id) || poi, false) : closeCard(); }
+  if (a.dataset.a === 'cancel') { clearPending(); return poi?.id ? openCard(N.all.find((p) => p.id === poi.id) || poi, false) : closeCard(); }
   if (!poi) return;
   if (a.dataset.a === 'go') navigateTo(poi);
   if (a.dataset.a === 'from') { setStart(poiXZ(poi), poi.name); toast(`Routes now start from ${poi.name}.`); }
   if (a.dataset.a === 'edit') editCard(poi);
   if (a.dataset.a === 'redraw') startDrawing(poi);
   if (a.dataset.a === 'share') toggleQr(poi, a);
+  if (a.dataset.a === 'ar') toggleQr(poi, a, 'ar');
   if (a.dataset.a === 'del') {
     try {
       await deletePoi(currentScan, poi.id);
@@ -2027,6 +2090,7 @@ $('card').addEventListener('click', async (e) => {
 // The link opens this scan, finds the place by name and draws the route to it (see deepLink).
 const QR_LIB = 'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/+esm';
 let qrLib = null, qrFor = null;
+const arLink = (poi) => `${location.origin}/ar.html?scan=${encodeURIComponent(currentScan)}&to=${encodeURIComponent(poi.id)}`;
 const placeLink = (poi) => `${location.origin}${location.pathname}?q=${encodeURIComponent(poi.name)}&go=1#${encodeURIComponent(currentScan)}`;
 function qrSvg(qrcode, text) {
   const qr = qrcode(0, 'M');
@@ -2037,12 +2101,12 @@ function qrSvg(qrcode, text) {
   for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) d += `M${c + q} ${r + q}h1v1h-1z`;
   return `<svg viewBox="0 0 ${n + 2 * q} ${n + 2 * q}" shape-rendering="crispEdges" role="img" aria-label="QR code"><rect width="100%" height="100%" fill="#fff"/><path d="${d}" fill="#0f172a"/></svg>`;
 }
-async function toggleQr(poi, btn) {
-  const pop = $('qrPop');
-  if (!pop.hidden && qrFor === poi.id) return closeQr();
-  qrFor = poi.id;
-  const link = placeLink(poi);
-  pop.innerHTML = `<div class="qh"><div><h3>${esc(poi.name)}</h3><p>Scan to get directions on your phone</p></div>
+async function toggleQr(poi, btn, mode = 'share') {
+  const pop = $('qrPop'), key = mode === 'ar' ? `${poi.id}#ar` : poi.id;
+  if (!pop.hidden && qrFor === key) return closeQr();
+  qrFor = key;
+  const link = mode === 'ar' ? arLink(poi) : placeLink(poi);
+  pop.innerHTML = `<div class="qh"><div><h3>${esc(poi.name)}</h3><p>${mode === 'ar' ? 'Scan on an Android phone to navigate here in AR' : 'Scan to get directions on your phone'}</p></div>
     <button class="ib" data-q="close" aria-label="Close">${I.x}</button></div>
     <div class="qr" id="qrBox"><div class="spin"></div></div>
     <div class="ql"><input class="input" readonly value="${esc(link)}" aria-label="Link to ${esc(poi.name)}" title="${esc(link)}">
@@ -2051,9 +2115,9 @@ async function toggleQr(poi, btn) {
   placeQr(btn);
   try {
     qrLib ??= (await import(QR_LIB)).default;
-    if (qrFor === poi.id) $('qrBox').innerHTML = qrSvg(qrLib, link);
+    if (qrFor === key) $('qrBox').innerHTML = qrSvg(qrLib, link);
   } catch {
-    if (qrFor === poi.id) $('qrBox').innerHTML = '<p class="note">The QR code couldn’t load. Copy the link instead.</p>';
+    if (qrFor === key) $('qrBox').innerHTML = '<p class="note">The QR code couldn’t load. Copy the link instead.</p>';
   }
 }
 function placeQr(btn) {
@@ -2075,7 +2139,7 @@ $('qrPop').addEventListener('click', async (e) => {
   b.lastChild.textContent = 'Copied';
   setTimeout(() => { if (b.isConnected) b.lastChild.textContent = 'Copy link'; }, 1600);
 });
-addEventListener('pointerdown', (e) => { if (!$('qrPop').hidden && !e.target.closest?.('#qrPop, [data-a=share]')) closeQr(); });
+addEventListener('pointerdown', (e) => { if (!$('qrPop').hidden && !e.target.closest?.('#qrPop, [data-a=share], [data-a=ar]')) closeQr(); });
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('qrPop').hidden) closeQr(); });
 
 // ---------------------------------------------------------------- add-place mode: click the model to drop a pin
@@ -2087,6 +2151,7 @@ function setPlacing(on) {
 function startPlacing() {
   if (!currentScan) return;
   if (walk.active) walk.exit();
+  stopAnchor();
   stopDrawing();
   setPlacing(true);
   if (sheetView === 'place') setView(N.route ? 'route' : 'home');
@@ -2102,6 +2167,7 @@ const ndcOf = (cx, cy) => {
   return new THREE.Vector2(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1);
 };
 renderer.domElement.addEventListener('pointerup', (e) => {
+  if (A.on) return anchorUp(e);
   if (!downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 5) return;
   if (D.on) return drawClick(e.clientX, e.clientY);
   if (!N.placing) {
@@ -2119,6 +2185,69 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   N.sel = poi;
   editCard(poi);
 });
+
+// ---------------------------------------------------------------- add AR marker: click the floor, then the way it faces
+// Two clicks, or one press-and-drag from the marker toward the room. The facing direction is stored as yaw = atan2(dx, dz).
+const A = { on: false, pos: null, down: null };
+const anchorPreview = new THREE.Group();
+scene.add(anchorPreview);
+function showAnchorPreview(pos, yaw) {
+  for (const o of [...anchorPreview.children]) anchorPreview.remove(o);
+  if (pos) anchorPreview.add(anchorArrow(pos[0], pos[1], yaw));
+}
+function syncAnchorBar() {
+  $('drawMsg').textContent = A.pos ? 'Now click the way the marker faces' : 'Click the floor where the marker is taped';
+  $('drawSub').textContent = A.pos ? 'Point out from the wall, into the room. Esc cancels.' : 'Or press on the spot and drag toward the room. Esc cancels.';
+}
+function startAnchor() {
+  if (!currentScan) return;
+  if (walk.active) walk.exit();
+  stopDrawing(); setPlacing(false); stopPreview(false);
+  Object.assign(A, { on: true, pos: null, down: null });
+  controls.enabled = false;
+  document.body.classList.add('placing', 'anchoring');
+  $('addAnchor').classList.add('on');
+  $('drawBar').hidden = false; $('drawUndo').hidden = $('drawDone').hidden = true;
+  if (sheetView === 'place') setView(N.route ? 'route' : 'home');
+  if (small()) setSnap('peek');
+  showAnchorPreview(null);
+  syncAnchorBar();
+}
+function stopAnchor() {
+  if (!A.on) return;
+  A.on = false; A.pos = A.down = null;
+  controls.enabled = true;
+  document.body.classList.remove('placing', 'anchoring');
+  $('addAnchor').classList.remove('on');
+  $('drawBar').hidden = true; $('drawUndo').hidden = $('drawDone').hidden = false;
+}
+const yawFrom = (a, b) => Math.atan2(b[0] - a[0], b[1] - a[1]);
+function anchorUp(e) {
+  const p = floorPoint(e.clientX, e.clientY);
+  if (!p) return;
+  const moved = downAt && Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 5;
+  if (!A.pos) {
+    if (moved && A.down) return finishAnchor(A.down, p);
+    A.pos = p; syncAnchorBar(); showAnchorPreview(p, 0);
+  } else finishAnchor(A.pos, p);
+}
+function finishAnchor(pos, to) {
+  if (Math.hypot(to[0] - pos[0], to[1] - pos[1]) < 0.15) return toast('Click further out, in the direction the marker faces.', true);
+  const yaw = +yawFrom(pos, to).toFixed(4);
+  stopAnchor();
+  showAnchorPreview(pos, yaw);
+  const poi = { name: '', category: 'anchor', kind: 'anchor', aliases: [], pos: [pos[0], 0, pos[1]], yaw };
+  N.sel = poi;
+  editCard(poi);
+}
+renderer.domElement.addEventListener('pointerdown', (e) => { if (A.on && !A.pos) A.down = floorPoint(e.clientX, e.clientY); });
+renderer.domElement.addEventListener('pointermove', (e) => {
+  if (!A.on) return;
+  const from = A.pos || (e.buttons & 1 ? A.down : null), p = from && floorPoint(e.clientX, e.clientY);
+  if (from && p) showAnchorPreview(from, yawFrom(from, p));
+});
+$('addAnchor').onclick = () => (A.on ? stopAnchor() : startAnchor());
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && A.on) { stopAnchor(); showAnchorPreview(null); } });
 
 // ---------------------------------------------------------------- zones: hover, click, drawing
 // The zone under a screen point: the smallest one whose floor region the ray meets (a room inside a hall wins).
@@ -2233,6 +2362,7 @@ function syncDrawBar() {
 function startDrawing(redraw = null) {
   if (!currentScan) return;
   if (walk.active) walk.exit();
+  stopAnchor();
   stopPreview(false);
   setPlacing(false);
   Object.assign(D, { on: true, pts: [], cursor: null, redraw, pending: null });
@@ -2264,12 +2394,12 @@ function finishDrawing() {
   N.sel = zone;
   editCard(zone);
 }
-const clearPending = () => { if (D.on) return; D.pending = null; D.pts = []; D.redraw = null; drawRender(); };
+const clearPending = () => { if (D.on) return; showAnchorPreview(null); D.pending = null; D.pts = []; D.redraw = null; drawRender(); };
 $('addZone').onclick = () => (D.on ? stopDrawing() : startDrawing());
 $('addZone2').onclick = () => startDrawing();
 $('drawUndo').onclick = () => { D.pts.pop(); syncDrawBar(); drawRender(); };
 $('drawDone').onclick = finishDrawing;
-$('drawCancel').onclick = () => stopDrawing();
+$('drawCancel').onclick = () => { if (A.on) { stopAnchor(); showAnchorPreview(null); } else stopDrawing(); };
 renderer.domElement.addEventListener('dblclick', (e) => { if (D.on) { e.stopImmediatePropagation(); finishDrawing(); } }, true);
 addEventListener('keydown', (e) => {
   if (!D.on || e.target.closest?.('input, select, textarea')) return;
@@ -2333,7 +2463,7 @@ results.addEventListener('pointerdown', (e) => { const li = e.target.closest('li
 addEventListener('keydown', (e) => {
   if (e.key === '/' && !e.target.closest?.('input, select, textarea')) { e.preventDefault(); walk.fp.unlock(); q.focus(); }
   if (e.code === 'KeyF' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !e.target.closest?.('input, select, textarea')
-    && currentScan && !N.placing && !D.on) { e.preventDefault(); stopPreview(false); toggleWalk(); }
+    && currentScan && !N.placing && !D.on && !A.on) { e.preventDefault(); stopPreview(false); toggleWalk(); }
   if (e.key === 'Escape' && N.placing) setPlacing(false);
   if (e.key === 'Escape' && !menu.hidden) closeMenu();
 });
