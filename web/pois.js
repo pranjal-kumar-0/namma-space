@@ -24,6 +24,7 @@ export const CATEGORIES = {
   fire: ['Fire safety', icon('fire'), '#e11d48'],
   bin: ['Bin', icon('bin'), '#64748b'],
   window: ['Window', icon('window'), '#0ea5e9'],
+  anchor: ['AR marker', icon('qrL'), '#2563eb'],
   other: ['Place', icon('place'), '#64748b'],
 };
 const cat = (c) => CATEGORIES[c] || CATEGORIES.other;

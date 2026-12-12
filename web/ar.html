@@ -1,0 +1,215 @@
+<!doctype html>
+<!-- Icons: Solar by 480 Design, "Bold Duotone" style, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Inlined from web/icons.js. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='4' fill='%232563eb'/%3E%3Ccircle cx='8' cy='8' r='3' fill='%23fff'/%3E%3C/svg%3E">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#eef0f3">
+<title>Room3D AR navigation</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --canvas: #eef0f3; --surface: #fff; --subtle: #f8fafc; --hover: rgba(15, 23, 42, .045);
+    --text: #0f172a; --text-2: #64748b; --text-3: #94a3b8;
+    --border: rgba(15, 23, 42, .08); --border-2: rgba(15, 23, 42, .14);
+    --accent: #2563eb; --accent-2: #1d4ed8; --accent-soft: rgba(37, 99, 235, .10); --dest: #f04438;
+    --shadow-sm: 0 1px 2px rgba(15, 23, 42, .06), 0 1px 3px rgba(15, 23, 42, .06);
+    --shadow: 0 1px 2px rgba(15, 23, 42, .04), 0 4px 12px rgba(15, 23, 42, .06), 0 12px 32px -6px rgba(15, 23, 42, .12);
+    --r: 10px; --r-md: 12px; --r-lg: 16px;
+    --font: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; }
+  body { font: 14px/1.45 var(--font); color: var(--text); background: var(--canvas); overflow: hidden;
+    -webkit-font-smoothing: antialiased; font-feature-settings: "cv11", "ss01"; }
+  button, input, select { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  [hidden] { display: none !important; }
+  svg { display: block; flex: none; }
+  :focus { outline: none; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .num { font-variant-numeric: tabular-nums; }
+
+  #gl { position: fixed; inset: 0; width: 100%; height: 100%; display: none; touch-action: none; }
+  body[data-mode=live] #gl.sim { display: block; }
+  #hud { position: fixed; inset: 0; z-index: 1; pointer-events: none; }
+  #hud > section { pointer-events: auto; }
+  #hud > #live { pointer-events: none; }
+  body[data-mode=live] { background: transparent; }
+
+  .float { background: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow); border-radius: var(--r-lg); }
+  .brand { display: flex; align-items: center; gap: 8px; font-weight: 600; letter-spacing: -.01em; }
+  .brand i { width: 22px; height: 22px; border-radius: 7px; background: var(--accent); display: grid; place-items: center; }
+  .brand i::after { content: ''; width: 8px; height: 8px; border-radius: 50%; background: #fff; }
+
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 40px; padding: 0 16px; border-radius: var(--r);
+    border: 1px solid var(--border-2); background: #fff; font-weight: 500; box-shadow: var(--shadow-sm); }
+  .btn:hover { background: var(--subtle); }
+  .btn svg { width: 20px; height: 20px; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn.primary:hover { background: var(--accent-2); }
+  .btn.lg { height: 52px; font-size: 16px; font-weight: 600; border-radius: 14px; width: 100%; }
+  .btn:disabled { opacity: .45; cursor: default; }
+  .btn.ghost { border-color: transparent; background: none; box-shadow: none; color: var(--accent); }
+  .chip { --c: var(--text-2); width: 32px; height: 32px; border-radius: 50%; display: inline-grid; place-items: center; flex: none;
+    color: var(--c); background: color-mix(in srgb, var(--c) 12%, white); }
+  .chip svg { width: 20px; height: 20px; }
+  .chip.lg { width: 44px; height: 44px; } .chip.lg svg { width: 24px; height: 24px; }
+  .input { width: 100%; height: 44px; padding: 0 12px; border: 1px solid var(--border-2); border-radius: var(--r-md); background: #fff; font-size: 15px; }
+  .input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(37, 99, 235, .15); }
+
+  /* setup */
+  #setup { position: absolute; inset: 0; overflow-y: auto; padding: max(16px, env(safe-area-inset-top)) 16px 0; }
+  .col { max-width: 520px; margin: 0 auto; display: grid; gap: 12px; padding-bottom: 150px; }
+  .col header { display: flex; align-items: center; justify-content: space-between; padding: 4px 2px 0; }
+  .col header .where { color: var(--text-2); font-size: 13px; }
+  .card { padding: 14px 16px; }
+  .card h2 { margin: 0 0 8px; font-size: 12px; font-weight: 600; color: var(--text-2); }
+  .card .line { display: flex; align-items: center; gap: 12px; }
+  .card .line .t { flex: 1; min-width: 0; display: grid; }
+  .card .line b { font-weight: 600; font-size: 15px; }
+  .card .line span { color: var(--text-2); font-size: 13px; }
+  .card .acts { display: flex; gap: 8px; margin-top: 12px; }
+  .card .acts > * { flex: 1; }
+  .card .acts select { height: 40px; }
+  .list { margin: 10px -16px -14px; max-height: 38vh; overflow-y: auto; border-top: 1px solid var(--border); }
+  .row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 9px 16px; border: 0; background: none; text-align: left; }
+  .row:hover, .row.on { background: var(--hover); }
+  .row .rt { flex: 1; min-width: 0; display: grid; }
+  .row .pn { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row .pc { font-size: 12px; color: var(--text-2); }
+  .row .pd { font-size: 13px; color: var(--text-2); }
+  .row.is-dest { background: var(--accent-soft); }
+  .none { padding: 14px 16px; color: var(--text-2); }
+  .foot { position: fixed; left: 0; right: 0; bottom: 0; padding: 12px 16px max(16px, env(safe-area-inset-bottom));
+    pointer-events: none; }
+  .foot > div { max-width: 520px; margin: 0 auto; pointer-events: auto; display: grid; gap: 8px; padding: 12px; }
+  .foot p { margin: 0; text-align: center; color: var(--text-2); font-size: 13px; }
+  .notice { display: flex; gap: 12px; align-items: flex-start; padding: 14px 16px; }
+  .notice svg { width: 24px; height: 24px; color: #d97706; margin-top: 1px; }
+  .notice b { display: block; font-weight: 600; }
+  .notice span { color: var(--text-2); font-size: 13px; }
+
+  /* camera scan of a marker */
+  #scan { position: absolute; inset: 0; background: #0f172a; display: grid; }
+  #scan video { width: 100%; height: 100%; object-fit: cover; }
+  #scan .top { position: absolute; left: 16px; right: 16px; top: max(16px, env(safe-area-inset-top)); padding: 12px 16px; }
+  #scan .top b { display: block; font-weight: 600; }
+  #scan .top span { color: var(--text-2); font-size: 13px; }
+  #scan .frame { position: absolute; left: 50%; top: 50%; width: min(64vw, 300px); aspect-ratio: 1; transform: translate(-50%, -55%);
+    border: 3px solid #fff; border-radius: 24px; box-shadow: 0 0 0 100vmax rgba(15, 23, 42, .45); }
+  #scan .bot { position: absolute; left: 16px; right: 16px; bottom: max(16px, env(safe-area-inset-bottom)); display: grid; gap: 8px; }
+
+  /* live AR HUD */
+  #live { position: absolute; inset: 0; pointer-events: none; }
+  #live > * { pointer-events: auto; }
+  #nav { position: absolute; left: 12px; right: 12px; top: max(12px, env(safe-area-inset-top)); max-width: 520px; margin: 0 auto;
+    display: flex; align-items: center; gap: 14px; padding: 12px 16px 12px 12px; }
+  .arrow { width: 68px; height: 68px; border-radius: 50%; background: var(--accent); color: #fff; display: grid; place-items: center; flex: none; }
+  .arrow svg { width: 40px; height: 40px; transition: transform .12s linear; }
+  #nav .t { min-width: 0; display: grid; gap: 1px; }
+  #navMain { font-size: 20px; font-weight: 600; letter-spacing: -.01em; line-height: 1.2; }
+  #navSub { color: var(--text-2); font-size: 14px; }
+  #status { position: absolute; left: 50%; top: calc(max(12px, env(safe-area-inset-top)) + 96px); transform: translateX(-50%); padding: 7px 14px;
+    border-radius: 999px; font-size: 13px; font-weight: 500; white-space: nowrap; }
+  #liveBar { position: absolute; left: 12px; right: 12px; bottom: max(16px, env(safe-area-inset-bottom)); max-width: 520px; margin: 0 auto;
+    display: flex; gap: 8px; }
+  #liveBar .btn { flex: 1; height: 48px; }
+  #arrived { position: absolute; left: 12px; right: 12px; bottom: max(16px, env(safe-area-inset-bottom)); max-width: 520px; margin: 0 auto; padding: 20px;
+    text-align: center; display: grid; gap: 4px; justify-items: center; }
+  #arrived .chip { width: 52px; height: 52px; margin-bottom: 6px; } #arrived .chip svg { width: 32px; height: 32px; }
+  #arrived h2 { margin: 0; font-size: 22px; letter-spacing: -.01em; }
+  #arrived p { margin: 0 0 12px; color: var(--text-2); }
+  #arrived .btn { width: 100%; }
+
+  /* 2D fallback */
+  #fallback { position: absolute; inset: 0; overflow-y: auto; padding: max(16px, env(safe-area-inset-top)) 16px 0; }
+  #fallback .map { padding: 0; overflow: hidden; }
+  #fallback canvas { width: 100%; height: 300px; display: block; background: #f6f8fb; touch-action: none; }
+  #fbNav { display: flex; align-items: center; gap: 14px; padding: 12px 16px 12px 12px; }
+  #fbNav .arrow { width: 56px; height: 56px; } #fbNav .arrow svg { width: 32px; height: 32px; }
+  #fbSteps { margin: 0; padding: 0; list-style: none; }
+  #fbSteps li { display: flex; gap: 12px; align-items: flex-start; padding: 8px 0; border-top: 1px solid var(--border); }
+  #fbSteps li:first-child { border-top: 0; }
+  #fbSteps .si { width: 28px; height: 28px; border-radius: 8px; background: var(--subtle); border: 1px solid var(--border); display: grid; place-items: center; color: var(--text-2); }
+  #fbSteps .si svg { width: 18px; height: 18px; }
+  #fbSteps li.on .si { background: var(--accent); border-color: var(--accent); color: #fff; }
+  #fbSteps .sd { color: var(--text-2); font-size: 12px; }
+
+  #toast { position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%); z-index: 5; max-width: calc(100vw - 32px); padding: 10px 16px;
+    border-radius: 12px; background: #0f172a; color: #fff; font-size: 14px; opacity: 0; pointer-events: none; transition: opacity .2s; }
+  #toast.on { opacity: 1; }
+  #toast.err { background: #b91c1c; }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+</head>
+<body data-mode="setup">
+<canvas id="gl"></canvas>
+<div id="hud">
+  <section id="setup">
+    <div class="col">
+      <header><div class="brand"><i></i>Room3D</div><div class="where" id="scanName"></div></header>
+
+      <div class="card float notice" id="noXr" hidden>
+        <i data-icon="warn"></i>
+        <div><b>AR needs Android Chrome</b><span>This browser can’t show AR. You can still get the route on a map with a compass arrow. For AR, open this page in Chrome on an Android phone.</span></div>
+      </div>
+
+      <div class="card float" id="fromCard">
+        <h2>Where you are</h2>
+        <div class="line"><span class="chip lg" id="fromChip" style="--c:#2563eb"></span>
+          <div class="t"><b id="fromName">No marker yet</b><span id="fromSub">Scan the marker you are standing at</span></div></div>
+        <div class="acts"><button class="btn" id="scanBtn"><i data-icon="qrL"></i>Scan marker</button>
+          <select class="input" id="anchorSel" aria-label="Choose a marker"></select></div>
+      </div>
+
+      <div class="card float" id="toCard">
+        <h2>Where to</h2>
+        <input class="input" id="q" type="search" placeholder="Search places" autocomplete="off" aria-label="Search places">
+        <div class="list" id="list"></div>
+      </div>
+    </div>
+    <div class="foot"><div class="float">
+      <button class="btn primary lg" id="startBtn" disabled><i data-icon="go"></i><span id="startLabel">Start AR</span></button>
+      <p id="startHint">Stand at the marker and point the phone straight at it, then tap Start AR.</p>
+    </div></div>
+  </section>
+
+  <section id="scan" hidden>
+    <video id="vid" playsinline muted></video>
+    <div class="frame"></div>
+    <div class="top float"><b>Scan a marker</b><span id="scanMsg">Point the camera at the QR code on the wall.</span></div>
+    <div class="bot"><button class="btn lg" id="scanCancel">Cancel</button></div>
+  </section>
+
+  <section id="live" hidden>
+    <div id="nav" class="float"><div id="arrow" class="arrow"></div><div class="t"><div id="navMain"></div><div id="navSub" class="num"></div></div></div>
+    <div id="status" class="float" hidden></div>
+    <div id="liveBar"><button class="btn" id="recalBtn"><i data-icon="qrL"></i>Recalibrate</button><button class="btn" id="endBtn"><i data-icon="exit"></i>End</button></div>
+    <div id="arrived" class="float" hidden><span class="chip" style="--c:#16a34a" id="okChip"></span><h2>You have arrived</h2><p id="arrivedName"></p><button class="btn primary" id="doneBtn">Done</button></div>
+  </section>
+
+  <section id="fallback" hidden>
+    <div class="col">
+      <header><div class="brand"><i></i>Room3D</div><button class="btn ghost" id="fbBack">Change</button></header>
+      <div class="card float notice"><i data-icon="warn"></i><div><b>AR needs Android Chrome</b><span id="fbNote">Here is the route on a map. Tap the map to set where you are.</span></div></div>
+      <div class="float map"><canvas id="fbMap"></canvas></div>
+      <div class="float" id="fbNav"><div id="arrow2" class="arrow"></div><div class="t"><div id="fbMain" style="font-size:18px;font-weight:600"></div><div id="fbSub" class="num" style="color:var(--text-2)"></div></div></div>
+      <div class="card float"><h2>Steps</h2><ol id="fbSteps"></ol>
+        <div class="acts"><button class="btn" id="compassBtn">Face the marker, then align compass</button></div></div>
+    </div>
+  </section>
+</div>
+<div id="toast" role="status"></div>
+<script type="module" src="ar.js"></script>
+</body>
+</html>
