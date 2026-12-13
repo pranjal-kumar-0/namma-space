@@ -207,7 +207,7 @@ body { font-family: var(--body); color: var(--ink); -webkit-font-smoothing: anti
 .s9 .note { left: 1400px; top: 872px; width: 408px; font-size: 17px; line-height: 1.45; color: var(--mute); padding-top: 20px; border-top: 1px solid var(--line); }
 
 /* ------------------------------------------------------------ 10 demo */
-.s10 .h { font-size: 184px; top: 148px; }
+.s10 .h { font-size: 176px; top: 148px; letter-spacing: -.012em; }
 .s10 .url { left: 112px; top: 640px; height: 92px; padding: 0 36px; display: flex; align-items: center; font: 500 34px/1 var(--mono); color: var(--ink); border-radius: 999px; }
 .s10 .url::before { content: ''; width: 12px; height: 12px; border-radius: 50%; background: #22c55e; margin-right: 20px; }
 .s10 .todo { left: 112px; top: 790px; width: 1100px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 36px; }
