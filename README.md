@@ -81,6 +81,7 @@ Each run writes to `outputs/<name>/`:
 | `points.ply` | colour point cloud, opens in MeshLab / CloudCompare |
 | `points.bin` | the same cloud packed for the web viewer |
 | `model.glb` | textured mesh, for imported Polycam `.glb` scans |
+| `model.lite.glb` | the same mesh welded, simplified to about half, meshopt compressed, textures at most 2048 px WebP (see Round 3) |
 | `nav.json` | walkable floor grid used for navigation (see below) |
 | `pois.json` | the scan's places (points of interest), written when you add or edit one |
 
@@ -103,13 +104,19 @@ web/               the Three.js viewer (index.html)
 web/nav.js         A*, path smoothing and turn-by-turn steps over nav.json (no dependencies)
 web/pois.js        place categories, fuzzy search (Fuse.js) and the pins drawn in the scene
 web/zones.js       zones: polygon helpers, the tinted floor regions and their name labels
+web/ppt/           the /ppt pitch deck (index.html, ppt.css, ppt.js, notes.js)
 web/voice.js       voice search phrase parsing, speech recognition and spoken guidance
+web/ar.html, ar.js AR navigation page (WebXR on Android Chrome, 2D fallback, ?sim=1 desktop sim)
+web/ar_math.js     marker calibration and route maths for AR, no dependencies
+web/markers.html   printable AR markers, one A4 page per anchor
+roomkit/compress.py  model.lite.glb from model.glb (gltf-transform through npx)
 roomkit/zones.py   zone outline validation used by the places API
 roomkit/asr.py     speech to text (Whisper tiny) for the voice search fallback
 tests/data/        sample videos, the demo .glb scan and its places (default_model_pois.json)
 tests/test_nav.py  nav grid test on a synthetic two-room scan
 tests/test_zones.py  zone outline validation and the places API accepting / rejecting zones
 tests/test_transcribe.py  /api/transcribe on a spoken clip, parsed to the query "dustbin"
+tests/test_ar_calib.mjs  AR calibration maths: a known XR pose maps to the right scan point (node)
 docs/              technical abstract (PDF + HTML)
 outputs/           reconstructions (created on run)
 ```
@@ -213,7 +220,47 @@ copy that file to `outputs/default_model/pois.json`. Test the nav grid and the z
 .venv/bin/python tests/test_nav.py
 .venv/bin/python tests/test_zones.py
 .venv/bin/python tests/test_transcribe.py
+node tests/test_ar_calib.mjs
 ```
+
+## 9. Round 3: lite model and AR navigation
+
+**Lite model.** Importing a Polycam `.glb` also writes `model.lite.glb`: welded, simplified to about 50% (error
+0.001), meshopt compressed, textures capped at 2048 px as WebP. It runs `@gltf-transform/cli@4.5.1` through `npx`
+(Node is needed), and if that fails the error is logged and the import carries on with the full model only.
+Make or refresh one by hand with `.venv/bin/python -m roomkit.compress outputs/<id>`. `default_model` goes from 13.1 MB
+to 1.7 MB. While a mesh loads, the viewer shows `Full 13.1 MB | Lite 1.7 MB`; the choice is remembered
+(default Lite when the full model is over 25 MB) and the same switch is in Settings, Model, which swaps the mesh without
+a reload. Routes use `nav.json`, so they do not change. `scene.json` carries `model_sizes: {full, lite}` (bytes).
+
+**AR markers.** A marker is a place with `kind: "anchor"`, `pos` and `yaw` (the way it faces, `atan2(dx, dz)` in the
+floor plane). Press **Add AR marker** (QR button on the right), click the floor where it is taped, then click the way it faces
+(or press and drag toward the room). Markers show as small pins with a floor arrow, and stay out of search
+unless **Settings, AR navigation, Show AR markers in search** is on. `default_model` has two, Main door and Side door.
+
+**Printing.** Settings, **Print AR markers** (or `/markers.html?scan=<id>`) shows one A4 page per marker: a large QR code to
+`/ar.html?scan=<id>&anchor=<anchor id>`, the name, and "tape at chest height, facing the room". Print it and tape it up
+at the spot marked in the viewer, facing the way its arrow points.
+
+**On the phone (Android Chrome with ARCore).** Scan a marker with the camera app, which opens `ar.html` with that marker chosen.
+Pick a destination (search, the list, or `&to=<place id>`; the place sheet's **AR** button makes a QR code for that).
+Stand at the marker, point the phone straight at it and tap **Start AR**. The average of the first 15 tracked poses (about 0.5 s, "Hold still") is mapped to the marker
+pose (0.4 m out from the wall, looking at it), so floor chevrons every 0.5 m, a destination pin and a HUD arrow with the next step
+and the distance left line up with the scan. More than 1 m off the path reroutes; within 1 m of the goal shows
+"You have arrived". **Recalibrate** ends AR and scans another marker with the normal camera (`BarcodeDetector`), then Start AR again.
+Without WebXR (iPhone, desktop) the page says "AR needs Android Chrome" and shows a 2D map, steps and a compass arrow.
+
+**Desktop test.** `/ar.html?scan=default_model&anchor=anchor-main-door&to=windows&sim=1&auto=1` runs the same scene without
+XR: the simulated phone starts at an arbitrary pose, calibrates the same way, and moves with `W A S D`, `Q E` and mouse drag, over
+the lite mesh so you can check the route against the room. `node tests/test_ar_calib.mjs` checks the calibration maths.
+
+## Pitch deck
+
+`/ppt` serves a 12 slide deck built from the real scan: the 3D slide loads `default_model` live, the grid, search
+and route slides run `web/nav.js` and `web/pois.js` on its `nav.json` and `pois.json`. Arrow keys, space, PageUp and
+PageDown move between slides, `F` toggles fullscreen, `N` shows the speaker notes. The URL hash is the slide number.
+`?static=1` jumps every animation to its end state (for screenshots). Likely judge questions and short answers are in
+[`docs/round3-qa.md`](docs/round3-qa.md). Figures not measured yet show as `[TBD]`.
 
 ## LiDAR scans (Polycam)
 
