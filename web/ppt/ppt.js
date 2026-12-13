@@ -1,4 +1,4 @@
-// Room3D pitch deck: stage scaling, navigation, GSAP timelines and the live canvases.
+// Trailo pitch deck: stage scaling, navigation, GSAP timelines and the live canvases.
 // Debug: ?static=1 jumps every timeline to its final state (used for screenshots).
 import * as N from '../nav.js';
 import { makeSearch, catIcon, catColor, catLabel } from '../pois.js';

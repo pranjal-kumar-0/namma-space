@@ -443,7 +443,7 @@ function found(raw) {
   let u;
   try { u = new URL(raw, location.href); } catch { return false; }
   const sc = u.searchParams.get('scan'), id = u.searchParams.get('anchor');
-  if (!/\/ar\.html$/.test(u.pathname) || !sc || !id) { $('scanMsg').textContent = 'That isn’t a Room3D marker. Try another.'; return false; }
+  if (!/\/ar\.html$/.test(u.pathname) || !sc || !id) { $('scanMsg').textContent = 'That isn’t a Trailo marker. Try another.'; return false; }
   if (sc !== scanId) {
     if (S.dest && !u.searchParams.get('to')) u.searchParams.set('to', S.dest.id);
     location.href = u.href; return true;

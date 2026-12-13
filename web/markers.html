@@ -88,7 +88,7 @@ function empty(title, text) {
   root.innerHTML = anchors.map((a) => {
     const link = `${location.origin}/ar.html?scan=${encodeURIComponent(scan)}&anchor=${encodeURIComponent(a.id)}`;
     return `<section class="page">
-      <div class="brand"><i></i>Room3D</div>
+      <div class="brand"><i></i>Trailo</div>
       <div class="kicker">AR navigation marker</div>
       <h2 class="name">${esc(a.name)}</h2>
       <div class="qr">${qrSvg(link)}</div>
