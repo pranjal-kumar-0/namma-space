@@ -6,7 +6,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='4' fill='%232563eb'/%3E%3Ccircle cx='8' cy='8' r='3' fill='%23fff'/%3E%3C/svg%3E">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#eef0f3">
-<title>Room3D</title>
+<title>Trailo</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -597,7 +597,7 @@
       <div class="grab" id="grab" aria-hidden="true"></div>
       <div class="view" data-view="home">
         <div class="vh">
-          <div class="vt"><h2 id="scanName">Room3D</h2><p id="scanMeta"></p></div>
+          <div class="vt"><h2 id="scanName">Trailo</h2><p id="scanMeta"></p></div>
           <div class="acts"><button class="ib collapse" aria-label="Collapse panel"><i data-icon="chevUp"></i></button></div>
         </div>
         <div class="vb">
@@ -651,7 +651,7 @@
   </div>
 
   <div id="menu" class="float" hidden role="dialog" aria-label="Settings and scans">
-    <div class="menu-h"><div class="brand"><i></i>Room3D</div>
+    <div class="menu-h"><div class="brand"><i></i>Trailo</div>
       <button class="ib" id="menuClose" aria-label="Close"><i data-icon="xs"></i></button></div>
     <div class="seg" role="tablist">
       <button role="tab" aria-selected="true" data-tab="view">View</button>
@@ -706,7 +706,7 @@
     </section>
     <section class="pane" data-pane="scans" hidden>
       <div class="scan-top">
-        <button class="btn primary" data-upload><i data-icon="upload"></i>Upload video</button>
+        <button class="btn primary" data-upload><i data-icon="upload"></i>Upload scan</button>
       </div>
       <div id="scans"></div>
       <div class="downloads" id="downloads" hidden></div>
@@ -745,20 +745,20 @@
     <div class="mq" data-mq hidden role="group" aria-label="Mesh quality"></div></div></div>
   <div id="empty">
     <div class="empty-card float">
-      <div class="brand"><i></i>Room3D</div>
-      <h1>Turn a walkthrough video into a map people can search.</h1>
-      <p>Upload a phone video of the space. Room3D builds the floor, walls and furniture so anyone can find a place and follow a route to it.</p>
+      <div class="brand"><i></i>Trailo</div>
+      <h1>Turn a scan of a space into a map people can search.</h1>
+      <p>Upload a Polycam LiDAR scan (.glb) or a phone video. Trailo builds the floor, walls and walkable area so anyone can find a place and follow a route to it.</p>
       <ol>
-        <li>Walk slowly along the edge of the room, camera facing in.</li>
-        <li>Keep some floor in view. 20 to 60 seconds is enough.</li>
-        <li>Avoid quick turns and close-ups of blank walls.</li>
+        <li>Scan in Polycam LiDAR mode, walking slowly along the walls.</li>
+        <li>Keep the floor in view and close the loop where you started.</li>
+        <li>Export as .glb and upload it here.</li>
       </ol>
-      <button class="btn primary lg" data-upload><i data-icon="upload"></i>Upload video</button>
+      <button class="btn primary lg" data-upload><i data-icon="upload"></i>Upload scan</button>
     </div>
   </div>
 </main>
 
-<div id="drop-veil"><div>Drop the video to upload it</div></div>
+<div id="drop-veil"><div>Drop the scan or video to upload it</div></div>
 <div id="toast" role="status"></div>
 
 <script type="module">
