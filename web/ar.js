@@ -17,11 +17,12 @@ const SIM = P.get('sim') === '1';
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const OBJECT_GAP = 0.8;          // routes to an object stop this far from its centre, as in the viewer
 const OFF_ROUTE = 1.0;           // metres from the path before a reroute
+const CAL_FRAMES = 15;           // tracked poses averaged for the calibration (about 0.5 s)
 const ARRIVE = 1.0;              // metres from the goal that counts as arrived
 const base = `/results/${encodeURIComponent(scanId || '')}/`;
 
 const S = { grid: null, pois: [], anchors: [], anchor: null, dest: null, search: () => [], field: null, xr: false,
-  cal: null, route: null, lastReroute: 0, arrived: false, session: null, wantScan: false, me: null, shown: {}, sim: null };
+  cal: null, samples: [], route: null, lastReroute: 0, arrived: false, session: null, wantScan: false, me: null, shown: {}, sim: null };
 
 hydrateIcons();
 $('okChip').innerHTML = icon('ok');
@@ -242,7 +243,7 @@ function viewerPose(frame) {
   const t = pose.transform, o = t.orientation;
   _q.set(o.x, o.y, o.z, o.w);
   const fwd = _v.set(0, 0, -1).applyQuaternion(_q).toArray(), up = _v.set(0, 1, 0).applyQuaternion(_q).toArray();
-  return { pos: [t.position.x, t.position.y, t.position.z], fwd, up };
+  return { pos: [t.position.x, t.position.y, t.position.z], fwd, up, emulated: !!pose.emulatedPosition };
 }
 
 // ---------------------------------------------------------------- the live loop
@@ -256,8 +257,12 @@ function flash(msg, ms = 2600) {
 function frame(time, xf) {
   const vp = viewerPose(xf);
   if (vp) {
-    if (!S.cal) {                                   // the first pose is taken at the marker, phone pointed straight at it
-      S.cal = M.calibrate(vp.pos, M.headingXR(vp.fwd, vp.up), S.anchor);
+    if (!S.cal) {                                   // taken at the marker, phone pointed straight at it: average ~15 tracked poses
+      if (!vp.emulated) S.samples.push({ pos: vp.pos, heading: M.headingXR(vp.fwd, vp.up) });
+      if (S.samples.length < CAL_FRAMES) { text($('navMain'), 'Hold still…'); text($('navSub'), 'Pointing at the marker'); return renderer.render(scene, camera); }
+      const avg = M.averagePoses(S.samples);
+      S.samples = [];
+      S.cal = M.calibrate(avg.pos, avg.heading, S.anchor);
       placeRoot();
       flash(`Aligned at ${S.anchor.name}`);
     }
@@ -314,11 +319,11 @@ function arrive() {
 
 // ---------------------------------------------------------------- start / end
 function resetLive() {
-  S.cal = null; S.route = null; S.arrived = false; S.me = null; S.shown = {};
+  S.cal = null; S.samples = []; S.route = null; S.arrived = false; S.me = null; S.shown = {};
   $('arrived').hidden = true; $('nav').hidden = false; $('liveBar').hidden = false;
   if (pinGroup) pinGroup.visible = false;
   if (chevBlue) chevBlue.count = chevWhite.count = 0;
-  text($('navMain'), 'Aligning'); text($('navSub'), 'Hold still, pointing at the marker');
+  text($('navMain'), 'Hold still…'); text($('navSub'), 'Pointing at the marker');
 }
 
 async function start() {

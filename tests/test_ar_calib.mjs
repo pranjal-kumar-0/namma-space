@@ -48,6 +48,17 @@ near(M.headingXR([0.05, -0.99, 0.0], [1, 0.1, 0]), M.yawOf(1, 0), 1e-9, 'steep')
 // a quarter turn: XR forward is +x, so heading is 90 degrees
 near(M.headingXR([1, 0, 0], [0, 1, 0]), Math.PI / 2, 1e-9);
 
+// averaging: circular mean across the +-pi seam, and calibrating from noisy samples beats a single one
+{
+  const a = M.averagePoses([{ pos: [0, 1, 0], heading: Math.PI - 0.1 }, { pos: [2, 1, 4], heading: -Math.PI + 0.1 }]);
+  near(Math.abs(a.heading), Math.PI, 1e-9, 'seam'); near(a.pos[0], 1); near(a.pos[2], 2);
+  const anchor = { pos: [1, 0, 1], yaw: 0.7 }, truth = { pos: [3, 1.4, -2], heading: 0.4 };
+  const noisy = Array.from({ length: 15 }, (_, i) => ({ pos: [3 + (i % 2 ? 0.02 : -0.02), 1.4, -2 + (i % 3 - 1) * 0.02], heading: 0.4 + (i % 2 ? 0.03 : -0.03) }));
+  const avg = M.averagePoses(noisy), cal = M.calibrate(avg.pos, avg.heading, anchor), ref = M.calibrate(truth.pos, truth.heading, anchor);
+  assert.ok(Math.abs(M.wrap(cal.theta - ref.theta)) < 0.01, 'averaged yaw close to truth');
+  assert.ok(Math.hypot(cal.tx - ref.tx, cal.tz - ref.tz) < 0.03, 'averaged shift close to truth');
+}
+
 // path helpers
 const line = [[0, 0], [0, 4], [3, 4]];
 const pr = M.project(line, 1, 2);

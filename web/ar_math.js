@@ -34,6 +34,18 @@ export function calibrate(pos, heading, anchor, standOff = STAND_OFF) {
   return { theta, tx: want[0] - rx, tz: want[1] - rz };
 }
 
+// Average several viewer poses [{pos: [x, y, z], heading}] taken while holding still: mean position, circular mean heading
+// (so 179 and -179 degrees average to 180, not 0). Returns {pos, heading}.
+export function averagePoses(samples) {
+  const n = samples.length, pos = [0, 0, 0];
+  let sx = 0, sz = 0;
+  for (const { pos: p, heading } of samples) {
+    for (let k = 0; k < 3; k++) pos[k] += p[k] / n;
+    sx += Math.sin(heading); sz += Math.cos(heading);
+  }
+  return { pos, heading: Math.atan2(sx, sz) };
+}
+
 export function xrToScan(cal, x, z) {
   const [rx, rz] = rot(cal.theta, x, z);
   return [rx + cal.tx, rz + cal.tz];
