@@ -1,11 +1,13 @@
-# Room3D
+# Trailo
+
+Indoor maps from a phone scan: search a place, follow a route around real obstacles, walk it in 3D or with AR arrows. (Formerly Room3D.)
 
 Turn a single handheld phone video of a room into a measurable 3D model: a colour point cloud, the
 floor and ceiling, the walls as a clean floor plan, and furniture as labelled boxes with real sizes.
 Everything runs on **CPU only** and the result opens in a browser viewer you can **walk through** in
 first person.
 
-The method and the capture SOP are written up in [`Room3D_Technical_Abstract.pdf`](Room3D_Technical_Abstract.pdf).
+The method and the capture SOP are written up in [`Room3D_Technical_Abstract.pdf`](Room3D_Technical_Abstract.pdf) (written when the project was called Room3D).
 
 ---
 
