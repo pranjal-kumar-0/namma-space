@@ -12,12 +12,22 @@ Points of interest per scan (outputs/<id>/pois.json, auto doors + furniture unti
   DELETE /api/scans/{id}/pois/{poi_id}
 Voice search fallback, for browsers without a working Web Speech API (Firefox, Brave):
   POST /api/transcribe   raw audio body (webm/ogg/mp4/wav, <= 2 MB) -> {text}
+Admin (password in ADMIN_PASSWORD, see .env.example): the public viewer at / only reads. Every write, the scan
+list with drafts, and /admin (the panel) and /admin/edit (the viewer in edit mode) need the signed cookie:
+  POST /api/admin/login {password}   POST /api/admin/logout   GET /api/admin/me
+  PATCH /api/admin/scans/{id} {name?, published?}   POST /api/admin/default {scan}   DELETE /api/admin/scans/{id}
+  POST /api/admin/scans/{id}/rebuild-nav|compress   GET/PUT /api/scans/{id}/labels
+  GET /api/admin/scans/{id}/regions   POST /api/admin/scans/{id}/autolabel  (proposals only, nothing is saved)
 Jobs run one at a time in a worker thread. Job state lives in outputs/<id>/status.json,
 so queued/running jobs are picked up again after a restart.
 """
 
+import hashlib
+import hmac
 import json
+import logging
 import math
+import os
 import queue
 import re
 import shutil
@@ -27,23 +37,41 @@ import traceback
 import uuid
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 import pipeline
-from roomkit import asr, zones
+from roomkit import asr, autolabel, llm, zones
 
 ROOT = Path(__file__).parent
-OUTPUTS = ROOT / "outputs"
-UPLOADS = ROOT / "assets"
+log = logging.getLogger("trailo")
+
+
+def load_env(path: Path):
+    """KEY=value lines from a .env next to this file. Real environment variables win."""
+    if not path.exists():
+        return
+    for line in path.read_text().splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        k, v = line.split("=", 1)
+        v = v.strip()
+        if len(v) >= 2 and v[0] == v[-1] and v[0] in "\"'":
+            v = v[1:-1]
+        os.environ.setdefault(k.strip(), v)
+
+
+load_env(ROOT / ".env")
+OUTPUTS = Path(os.environ.get("TRAILO_OUTPUTS") or ROOT / "outputs")
+UPLOADS = Path(os.environ.get("TRAILO_ASSETS") or ROOT / "assets")
 PARTIAL = UPLOADS / ".partial"
 for d in (OUTPUTS, UPLOADS, PARTIAL):
-    d.mkdir(exist_ok=True)
+    d.mkdir(parents=True, exist_ok=True)
 
-MAX_UPLOAD = 2 * 1024**3          # 2 GB per video
 MAX_CHUNK = 64 * 1024**2          # client sends 8 MB; anything above this is refused
 DISK_RESERVE = 1 * 1024**3        # keep this much disk free after an upload lands
 KEEP_SOURCE_VIDEO = False         # delete the uploaded video once its job succeeds
@@ -64,8 +92,149 @@ def save_job(job: dict):
     tmp.replace(d / "status.json")
 
 
+def max_upload() -> int:
+    try:
+        return int(float(os.environ.get("MAX_UPLOAD_MB", "1024")) * 1024**2)
+    except ValueError:
+        return 1024**3
+
+
+# --------------------------------------------------------------------------- admin auth
+
+COOKIE = "trailo_admin"
+SESSION_DAYS = 7
+MAX_FAILS, FAIL_WINDOW = 10, 600
+fails: dict[str, list[float]] = {}
+fails_lock = threading.Lock()
+
+
+def admin_password() -> str:
+    return os.environ.get("ADMIN_PASSWORD", "")
+
+
+def _secret() -> bytes:
+    s = os.environ.get("ADMIN_SECRET") or hashlib.sha256(b"trailo-session:" + admin_password().encode()).hexdigest()
+    return s.encode()
+
+
+def _sign(exp: int) -> str:
+    return hmac.new(_secret(), str(exp).encode(), hashlib.sha256).hexdigest()
+
+
+def make_session() -> str:
+    exp = int(time.time()) + SESSION_DAYS * 86400
+    return f"{exp}.{_sign(exp)}"
+
+
+def is_admin(request: Request) -> bool:
+    if not admin_password():
+        return False
+    tok = request.cookies.get(COOKIE, "")
+    exp, _, sig = tok.partition(".")
+    if not exp.isdigit() or not sig:
+        return False
+    return hmac.compare_digest(sig, _sign(int(exp))) and int(exp) > time.time()
+
+
+def require_admin(request: Request):
+    """Dependency for every write: a valid session cookie, and the X-Trailo header against cross-site posts."""
+    if not admin_password():
+        raise HTTPException(503, "Admin is not configured")
+    if not is_admin(request):
+        raise HTTPException(401, "Sign in to continue")
+    if request.method not in ("GET", "HEAD", "OPTIONS") and request.headers.get("x-trailo") != "1":
+        raise HTTPException(403, "Missing X-Trailo header")
+
+
+ADMIN = [Depends(require_admin)]
+
+
+def client_ip(request: Request) -> str:
+    h = request.headers
+    return (h.get("x-real-ip") or (h.get("x-forwarded-for") or "").split(",")[0]).strip() \
+        or (request.client.host if request.client else "?")
+
+
+class Login(BaseModel):
+    password: str
+
+
+@app.post("/api/admin/login")
+def admin_login(body: Login, request: Request, response: Response):
+    if not admin_password():
+        raise HTTPException(503, "Admin is not configured")
+    ip, now = client_ip(request), time.time()
+    with fails_lock:
+        recent = [t for t in fails.get(ip, []) if now - t < FAIL_WINDOW]
+        fails[ip] = recent
+        if len(recent) >= MAX_FAILS:
+            raise HTTPException(429, "Too many attempts. Try again in a few minutes.")
+        ok = hmac.compare_digest(body.password.encode(), admin_password().encode())
+        if not ok:
+            recent.append(now)
+    if not ok:
+        raise HTTPException(401, "Wrong password")
+    secure = request.headers.get("x-forwarded-proto", request.url.scheme).split(",")[0].strip() == "https"
+    response.set_cookie(COOKIE, make_session(), max_age=SESSION_DAYS * 86400, httponly=True, samesite="strict",
+                        secure=secure, path="/")
+    return {"admin": True}
+
+
+@app.post("/api/admin/logout")
+def admin_logout(response: Response):
+    response.delete_cookie(COOKIE, path="/")
+    return {"admin": False}
+
+
+@app.get("/api/admin/me")
+def admin_me(request: Request):
+    if not admin_password():
+        raise HTTPException(503, "Admin is not configured")
+    return {"admin": is_admin(request)}
+
+
+# --------------------------------------------------------------------------- scan metadata
+
+def read_meta(job: dict) -> dict:
+    """{name, published, created, updated}. A scan without meta.json predates the admin panel: published."""
+    p = OUTPUTS / job["id"] / "meta.json"
+    m = {}
+    try:
+        m = json.loads(p.read_text())
+    except (OSError, ValueError):
+        pass
+    created = job.get("created", 0)
+    return {"name": m.get("name") or job.get("name") or job["id"], "published": bool(m.get("published", True)),
+            "created": m.get("created", created), "updated": m.get("updated", created)}
+
+
+def write_meta(job_id: str, **changes) -> dict:
+    meta = read_meta(jobs[job_id]) | changes | {"updated": time.time()}
+    p = OUTPUTS / job_id / "meta.json"
+    tmp = p.with_suffix(".tmp")
+    tmp.write_text(json.dumps(meta))
+    tmp.replace(p)
+    return meta
+
+
+def default_scan() -> str | None:
+    """The scan the public viewer opens: site.json, else default_model, else the newest published finished one."""
+    ok = lambda i: i in jobs and jobs[i]["status"] == "done" and read_meta(jobs[i])["published"]  # noqa: E731
+    try:
+        want = json.loads((OUTPUTS / "site.json").read_text()).get("default_scan")
+    except (OSError, ValueError):
+        want = None
+    if want and ok(want):
+        return want
+    if ok("default_model"):
+        return "default_model"
+    return next((j["id"] for j in sorted(jobs.values(), key=lambda j: -j.get("created", 0)) if ok(j["id"])), None)
+
+
 def public(job: dict) -> dict:
     j = {k: v for k, v in job.items() if k != "video"}
+    meta = read_meta(job)
+    j.update(name=meta["name"], published=meta["published"], updated=meta["updated"])
     if job["status"] == "queued":
         with jobs_lock:
             waiting = [x for x in jobs.values() if x["status"] == "queued"]
@@ -135,13 +304,13 @@ def upload_paths(upload_id: str):
     return PARTIAL / f"{upload_id}.part", PARTIAL / f"{upload_id}.json"
 
 
-@app.post("/api/uploads")
+@app.post("/api/uploads", dependencies=ADMIN)
 def start_upload(req: NewUpload):
     if req.size <= 0:
         raise HTTPException(400, "The file is empty.")
-    if req.size > MAX_UPLOAD:
-        raise HTTPException(413, f"Videos can be up to {MAX_UPLOAD // 1024**3} GB. "
-                                 "Trim it or record at 1080p.")
+    if req.size > max_upload():
+        raise HTTPException(413, f"Uploads can be up to {max_upload() // 1024**2} MB. "
+                                 "Trim the video or record at 1080p.")
     free = shutil.disk_usage(UPLOADS).free
     if free - req.size < DISK_RESERVE:
         raise HTTPException(507, "The server is low on disk space. Try a shorter or 1080p video.")
@@ -152,7 +321,7 @@ def start_upload(req: NewUpload):
     return {"id": upload_id, "received": 0}
 
 
-@app.get("/api/uploads/{upload_id}")
+@app.get("/api/uploads/{upload_id}", dependencies=ADMIN)
 def upload_status(upload_id: str):
     part, meta = upload_paths(upload_id)
     if not meta.exists():
@@ -160,7 +329,7 @@ def upload_status(upload_id: str):
     return {"id": upload_id, "received": part.stat().st_size, **json.loads(meta.read_text())}
 
 
-@app.put("/api/uploads/{upload_id}")
+@app.put("/api/uploads/{upload_id}", dependencies=ADMIN)
 async def put_chunk(upload_id: str, offset: int, request: Request):
     part, meta = upload_paths(upload_id)
     if not meta.exists():
@@ -181,7 +350,7 @@ async def put_chunk(upload_id: str, offset: int, request: Request):
     return {"received": have + len(body)}
 
 
-@app.post("/api/uploads/{upload_id}/finish")
+@app.post("/api/uploads/{upload_id}/finish", dependencies=ADMIN)
 def finish_upload(upload_id: str):
     part, meta = upload_paths(upload_id)
     if not meta.exists():
@@ -205,6 +374,7 @@ def finish_upload(upload_id: str):
     with jobs_lock:
         jobs[job_id] = job
     save_job(job)
+    write_meta(job_id, name=job["name"], published=False, created=job["created"])   # new scans start as drafts
     work_q.put(job_id)
     return public(job)
 
@@ -224,18 +394,52 @@ def sweep_partials():
 
 # --------------------------------------------------------------------------- jobs + results
 
+def visible(job_id: str, request: Request) -> bool:
+    """Drafts exist only for admins."""
+    return job_id in jobs and (is_admin(request) or read_meta(jobs[job_id])["published"])
+
+
+def sizes_of(d: Path) -> dict:
+    f, lite = d / "model.glb", d / "model.lite.glb"
+    return {"full": f.stat().st_size if f.exists() else None, "lite": lite.stat().st_size if lite.exists() else None}
+
+
 @app.get("/api/jobs")
-def list_jobs():
+def list_jobs(request: Request):
+    admin = is_admin(request)
     with jobs_lock:
         js = sorted(jobs.values(), key=lambda j: j.get("created", 0), reverse=True)
-    return [public(j) for j in js]
+    out = []
+    for j in js:
+        pj = public(j)
+        if not admin:
+            if j["status"] != "done" or not pj["published"]:
+                continue
+        else:
+            d = OUTPUTS / j["id"]
+            pj["sizes"] = sizes_of(d)
+            if j["status"] == "done" and (d / "scene.json").exists():
+                try:
+                    ps = load_pois(d)
+                    pj["zones"] = sum(1 for p in ps if p.get("kind") == "zone")
+                    pj["anchors"] = sum(1 for p in ps if p.get("kind") == "anchor")
+                    pj["places"] = len(ps) - pj["zones"] - pj["anchors"]
+                except Exception:
+                    pass
+        out.append(pj)
+    return out
 
 
 @app.get("/api/jobs/{job_id}")
-def get_job(job_id: str):
-    if job_id not in jobs:
+def get_job(job_id: str, request: Request):
+    if not visible(job_id, request):
         raise HTTPException(404, "No such scan")
     return public(jobs[job_id])
+
+
+@app.get("/api/site")
+def site():
+    return {"default_scan": default_scan()}
 
 
 RESULT_FILES = {"scene.json": "application/json", "points.bin": "application/octet-stream",
@@ -246,8 +450,8 @@ RESULT_FILES = {"scene.json": "application/json", "points.bin": "application/oct
 
 
 @app.get("/results/{job_id}/{name}")
-def result_file(job_id: str, name: str, download: int = 0):
-    if name not in RESULT_FILES or job_id not in jobs:
+def result_file(job_id: str, name: str, request: Request, download: int = 0):
+    if name not in RESULT_FILES or not visible(job_id, request):
         raise HTTPException(404)
     p = OUTPUTS / job_id / name
     if not p.exists():
@@ -281,13 +485,14 @@ class Poi(BaseModel):
     category: str = "other"
     aliases: list[str] = []
     pos: list[float] | None = None
+    source: str | None = None                # "ai" for a place that came from auto-label
     kind: str | None = None                  # "zone" for a named floor area, "anchor" for a printed AR marker
     yaw: float | None = None                 # anchor only: the way the marker faces, atan2(dx, dz) in the floor plane
     polygon: list[list[float]] | None = None  # zone outline, [[x, z], ...]
 
 
-def scan_dir(job_id: str) -> Path:
-    if job_id not in jobs or not (OUTPUTS / job_id / "scene.json").exists():
+def scan_dir(job_id: str, request: Request | None = None) -> Path:
+    if job_id not in jobs or (request is not None and not visible(job_id, request)) or not (OUTPUTS / job_id / "scene.json").exists():
         raise HTTPException(404, "No such scan")
     return OUTPUTS / job_id
 
@@ -328,11 +533,11 @@ def save_pois(d: Path, pois: list[dict]):
 
 
 @app.get("/api/scans/{job_id}/pois")
-def get_pois(job_id: str):
-    return load_pois(scan_dir(job_id))
+def get_pois(job_id: str, request: Request):
+    return load_pois(scan_dir(job_id, request))
 
 
-@app.post("/api/scans/{job_id}/pois")
+@app.post("/api/scans/{job_id}/pois", dependencies=ADMIN)
 def put_poi(job_id: str, poi: Poi):
     d = scan_dir(job_id)
     name = poi.name.strip()[:60]
@@ -374,12 +579,14 @@ def put_poi(job_id: str, poi: Poi):
                "category": re.sub(r"[^a-z]", "", poi.category.lower())[:20] or "other",
                "aliases": [a.strip()[:40] for a in poi.aliases if a.strip()][:10],
                "pos": [round(float(v), 3) for v in pos], **extra}
+        if poi.source in ("ai", "manual"):
+            new["source"] = poi.source
         pois = [new if p is old else p for p in pois] if old else pois + [new]
         save_pois(d, pois)
     return new
 
 
-@app.delete("/api/scans/{job_id}/pois/{poi_id}")
+@app.delete("/api/scans/{job_id}/pois/{poi_id}", dependencies=ADMIN)
 def delete_poi(job_id: str, poi_id: str):
     d = scan_dir(job_id)
     with pois_lock:
@@ -421,11 +628,286 @@ async def transcribe(request: Request):
     return {"text": text, "seconds": round(time.time() - t, 2)}
 
 
+# --------------------------------------------------------------------------- admin: scans
+
+class ScanPatch(BaseModel):
+    name: str | None = None
+    published: bool | None = None
+
+
+class DefaultScan(BaseModel):
+    scan: str
+
+
+def known_scan(job_id: str) -> dict:
+    if job_id not in jobs:
+        raise HTTPException(404, "No such scan")
+    return jobs[job_id]
+
+
+@app.patch("/api/admin/scans/{job_id}", dependencies=ADMIN)
+def patch_scan(job_id: str, body: ScanPatch):
+    job = known_scan(job_id)
+    ch = {}
+    if body.name is not None:
+        name = body.name.strip()[:80]
+        if not name:
+            raise HTTPException(400, "A scan needs a name.")
+        ch["name"] = name
+    if body.published is not None:
+        if body.published and job["status"] != "done":
+            raise HTTPException(409, "Only finished scans can be published.")
+        if not body.published and job_id == default_scan():
+            raise HTTPException(409, "This is the default scan. Make another scan the default first.")
+        ch["published"] = body.published
+    if ch:
+        write_meta(job_id, **ch)
+    return public(jobs[job_id])
+
+
+@app.post("/api/admin/default", dependencies=ADMIN)
+def set_default(body: DefaultScan):
+    job = known_scan(body.scan)
+    if job["status"] != "done" or not read_meta(job)["published"]:
+        raise HTTPException(409, "Publish the scan before making it the default.")
+    tmp = OUTPUTS / "site.json.tmp"
+    tmp.write_text(json.dumps({"default_scan": body.scan}))
+    tmp.replace(OUTPUTS / "site.json")
+    return {"default_scan": body.scan}
+
+
+@app.delete("/api/admin/scans/{job_id}", dependencies=ADMIN)
+def delete_scan(job_id: str):
+    job = known_scan(job_id)
+    if job_id == default_scan():
+        raise HTTPException(409, "This is the default scan. Make another scan the default first.")
+    if job["status"] in ("queued", "running"):
+        raise HTTPException(409, "This scan is still processing.")
+    with jobs_lock:
+        jobs.pop(job_id, None)
+    shutil.rmtree(OUTPUTS / job_id, ignore_errors=True)
+    if job.get("video"):
+        Path(job["video"]).unlink(missing_ok=True)
+    return {"ok": True}
+
+
+@app.post("/api/admin/scans/{job_id}/rebuild-nav", dependencies=ADMIN)
+async def rebuild_nav(job_id: str):
+    from roomkit import nav as navmod
+    d = scan_dir(job_id)
+    if not (d / "points.bin").exists():
+        raise HTTPException(409, "This scan has no point cloud to build a walkable map from.")
+    nv = await run_in_threadpool(navmod.rebuild, d)
+    return {"walkable_m2": round(nv["walkable"] * nv["cell"] ** 2, 1)}
+
+
+@app.post("/api/admin/scans/{job_id}/compress", dependencies=ADMIN)
+async def compress_scan(job_id: str):
+    from roomkit import compress
+    d = scan_dir(job_id)
+    if not (d / "model.glb").exists():
+        raise HTTPException(409, "This scan has no model to compress.")
+    out = await run_in_threadpool(compress.compress_model, d)
+    if out is None:
+        raise HTTPException(500, "Could not make the lite model. Node (npx) is needed on the server.")
+    return sizes_of(d)
+
+
+# --------------------------------------------------------------------------- label vocabulary
+
+DEFAULT_LABELS = [
+    ("Main hall", "hall"), ("Lobby", "hall"), ("Reception", "info"), ("Corridor", "corridor"),
+    ("Entrance", "door"), ("Exit", "exit"), ("Stairs", "stairs"), ("Lift", "lift"),
+    ("Restroom", "washroom"), ("Office", "room"), ("Meeting room", "meeting"), ("Classroom", "room"),
+    ("Lab", "room"), ("Cafeteria", "kitchen"), ("Store room", "storage"), ("Seating area", "seat"),
+    ("Stage", "other"), ("Help desk", "info")]
+
+
+class LabelItem(BaseModel):
+    name: str
+    category: str = "other"
+    note: str = ""
+
+
+class LabelList(BaseModel):
+    labels: list[LabelItem]
+
+
+def clean_labels(items) -> list[dict]:
+    out, seen = [], set()
+    for it in items[:80]:
+        name = it.name.strip()[:40]
+        if not name or name.lower() in seen:
+            continue
+        seen.add(name.lower())
+        out.append({"name": name, "category": re.sub(r"[^a-z]", "", it.category.lower())[:20] or "other",
+                    "note": it.note.strip()[:120]})
+    return out
+
+
+def load_labels(d: Path) -> list[dict]:
+    try:
+        return json.loads((d / "labels.json").read_text())["labels"]
+    except (OSError, ValueError, KeyError):
+        return [{"name": n, "category": c, "note": ""} for n, c in DEFAULT_LABELS]
+
+
+@app.get("/api/scans/{job_id}/labels")
+def get_labels(job_id: str, request: Request):
+    return {"labels": load_labels(scan_dir(job_id, request))}
+
+
+@app.put("/api/scans/{job_id}/labels", dependencies=ADMIN)
+def put_labels(job_id: str, body: LabelList):
+    d = scan_dir(job_id)
+    labels = clean_labels(body.labels)
+    (d / "labels.json").write_text(json.dumps({"labels": labels}, indent=1))
+    return {"labels": labels}
+
+
+# --------------------------------------------------------------------------- auto-label
+
+def nav_regions(d: Path) -> tuple[dict, list[dict]]:
+    if not (d / "nav.json").exists():
+        raise HTTPException(409, "This scan has no walkable map yet. Rebuild the nav first.")
+    nav, sc = autolabel.load(d)
+    return nav, autolabel.regions(nav, sc)
+
+
+@app.get("/api/admin/scans/{job_id}/regions", dependencies=ADMIN)
+def get_regions(job_id: str):
+    d = scan_dir(job_id)
+    nav, regs = nav_regions(d)
+    return {"regions": regs, "max_images": llm.max_images(), "fake": llm.is_fake(),
+            "nav": {"origin": nav["origin"], "cell": nav["cell"], "w": nav["w"], "h": nav["h"]}}
+
+
+class AutoImage(BaseModel):
+    name: str = ""
+    region: int | None = None            # the region an eye-level view looks at; none for the top-down plan
+    data: str
+
+
+class AutoLabelReq(BaseModel):
+    images: list[AutoImage] = []
+    mapping: dict = {}                   # {origin: [x, z] of pixel 0,0, mpp: metres per pixel, width, height}
+    labels: list[LabelItem] = []
+
+
+MIN_CONF = 0.4
+
+
+def propose(regs, raw, labels, mapping, nav, existing) -> tuple[list[dict], int]:
+    """Turn a model answer into proposals: validated labels, world coordinates, snapped places, deduped."""
+    vocab = {l["name"].lower(): l for l in labels}
+    props, dropped = [], 0
+    answers = {}
+    for a in raw.get("regions") or []:
+        if isinstance(a, dict) and isinstance(a.get("id"), (int, float)):
+            answers[int(a["id"])] = a
+    zone_polys = [p["polygon"] for p in existing if p.get("kind") == "zone" and p.get("polygon")]
+    for r in regs:
+        a = answers.get(r["id"])
+        if not a:
+            continue
+        conf = llm.num(a.get("confidence"))
+        lab = str(a.get("label") or "").strip()
+        sug = str(a.get("suggested_label") or "").strip()[:40]
+        entry = vocab.get(lab.lower())
+        suggested = False
+        if entry:
+            name, cat = entry["name"], entry["category"]
+        elif sug or lab:
+            name, cat, suggested = (sug or lab)[:40], "room", True
+        else:
+            dropped += 1
+            continue
+        if conf < MIN_CONF or any(autolabel.iou(r["polygon"], z) > 0.5 for z in zone_polys):
+            dropped += 1
+            continue
+        lx, lz = r["label_point"]
+        props.append({"pid": f"r{r['id']}", "kind": "zone", "name": name, "category": cat, "confidence": round(conf, 2),
+                      "reason": str(a.get("reason") or "")[:300], "suggested": suggested,
+                      "polygon": r["polygon"], "pos": [lx, 0.0, lz], "region": r["id"]})
+    ox, oz = (mapping.get("origin") or [0, 0])[:2]
+    mpp = llm.num(mapping.get("mpp"), 0.0)
+    pts = [(p["pos"][0], p["pos"][2], p["name"].lower(), p.get("category")) for p in existing if p.get("kind") != "zone"]
+    for i, a in enumerate(raw.get("places") or []):
+        if not isinstance(a, dict) or mpp <= 0:
+            continue
+        conf = llm.num(a.get("confidence"))
+        name = str(a.get("label") or "").strip()[:40]
+        if not name or conf < MIN_CONF:
+            dropped += 1
+            continue
+        x, z = ox + llm.num(a.get("x_px")) * mpp, oz + llm.num(a.get("y_px")) * mpp
+        entry = vocab.get(name.lower())
+        cat = entry["category"] if entry else re.sub(r"[^a-z]", "", str(a.get("category") or "").lower())[:20] or "other"
+        near = autolabel.snap_walkable(nav, x, z, 1.5)
+        obj = near is None
+        if near:
+            x, z = near
+        if any(math.hypot(x - px, z - pz) < 1.0 and (n == name.lower() or c == cat) for px, pz, n, c in pts):
+            dropped += 1
+            continue
+        pts.append((x, z, name.lower(), cat))
+        props.append({"pid": f"p{i + 1}", "kind": "place", "name": name, "category": cat, "confidence": round(conf, 2),
+                      "reason": "", "suggested": False, "pos": [round(x, 3), 1.0 if obj else 0.0, round(z, 3)],
+                      **({"object": True} if obj else {})})
+    return props, dropped
+
+
+@app.post("/api/admin/scans/{job_id}/autolabel", dependencies=ADMIN)
+def autolabel_scan(job_id: str, req: AutoLabelReq):
+    d = scan_dir(job_id)
+    nav, regs = nav_regions(d)
+    if not regs:
+        raise HTTPException(409, "No rooms were found in this scan's walkable map.")
+    labels = clean_labels(req.labels) or load_labels(d)
+    for im in req.images:
+        if not im.data.startswith("data:image/") or len(im.data) > 8_000_000:
+            raise HTTPException(400, "Images must be data URLs under 6 MB.")
+    top = [i for i in req.images if i.region is None][:1]
+    area = {r["id"]: r["area"] for r in regs}
+    views = sorted((i for i in req.images if i.region in area), key=lambda i: -area[i.region])
+    chosen = (top + views)[:llm.max_images()]
+    imgs = [{"name": i.name, "data": i.data,
+             "caption": "Top-down plan with numbered regions." if i.region is None
+             else f"Eye-level view inside region {i.region}."} for i in chosen]
+    if not llm.is_fake() and not top:
+        raise HTTPException(400, "The top-down image is missing.")
+    try:
+        raw = llm.label(imgs, regs, autolabel.region_table(regs), labels, req.mapping)
+    except llm.LabelError as e:
+        raise HTTPException(e.status if e.status in (429, 503, 504) else 502, str(e)) from None
+    props, dropped = propose(regs, raw, labels, req.mapping, nav, load_pois(d))
+    return {"proposals": props, "dropped": dropped, "images_used": len(imgs),
+            "provider": "fake" if llm.is_fake() else os.environ.get("LABEL_MODEL", llm.DEFAULT_MODEL)}
+
+
+# --------------------------------------------------------------------------- pages
+
+ADMIN_HEADERS = {"X-Robots-Tag": "noindex", "Cache-Control": "no-store"}
+
+
+@app.get("/admin")
+@app.get("/admin/")
+def admin_page():
+    return FileResponse(ROOT / "web" / "admin" / "index.html", headers=ADMIN_HEADERS)
+
+
+@app.get("/admin/edit")
+def admin_edit_page():
+    return FileResponse(ROOT / "web" / "index.html", headers=ADMIN_HEADERS)
+
+
 app.mount("/", StaticFiles(directory=ROOT / "web", html=True), name="web")
 
 
 @app.on_event("startup")
 def startup():
+    if not admin_password():
+        log.warning("ADMIN_PASSWORD is not set: the admin panel and every write endpoint are disabled (503).")
     load_jobs()
     threading.Thread(target=worker, daemon=True).start()
     threading.Thread(target=sweep_partials, daemon=True).start()
