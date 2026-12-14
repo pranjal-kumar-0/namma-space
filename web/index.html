@@ -398,6 +398,11 @@
   .mq small { font: inherit; color: var(--text-3); margin-left: 4px; font-variant-numeric: tabular-nums; }
   .mq-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 7px 16px; font-size: 14px; }
   .mq-row[hidden] { display: none; }
+  .lprog { flex-basis: 100%; display: flex; align-items: center; gap: 10px; }
+  .lprog[hidden] { display: none; }
+  .lbar { flex: 1; height: 4px; border-radius: 2px; background: #e3e8f0; overflow: hidden; }
+  .lbar i { display: block; height: 100%; width: 0; background: var(--accent); border-radius: 2px; transition: width .2s linear; }
+  .lprog small { font-size: 12px; color: var(--text-2); font-variant-numeric: tabular-nums; min-width: 96px; text-align: right; }
   .spin { width: 18px; height: 18px; border: 2px solid #dbe3ee; border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }
   #empty { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; z-index: 3; }
@@ -811,6 +816,7 @@
   <div class="minimap float" id="mmWrap" hidden><canvas id="minimap" title="Click to set your location"></canvas></div>
 
   <div id="loading" hidden><div class="load-card float"><div class="spin"></div><span id="loadingText">Loading scan</span>
+    <span class="lprog" id="loadProg" hidden><span class="lbar"><i id="loadBar"></i></span><small id="loadNum"></small></span>
     <div class="mq" data-mq hidden role="group" aria-label="Mesh quality"></div></div></div>
   <div id="empty">
     <div class="empty-card float">
@@ -1236,8 +1242,35 @@ async function loadTexturedMesh(base) {
 // A finished textured mesh (Polycam .glb): shown unlit like the other surfaces, floor moved to y=0.
 // The lite file is meshopt compressed, so the loader gets the decoder.
 const gltfLoader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+// Fetch with a progress bar on the loading card (big scans take a while on a slow connection).
+function showProgress(got, total) {
+  $('loadProg').hidden = false;
+  $('loadBar').style.width = total ? `${Math.min(100, (got / total) * 100).toFixed(1)}%` : '0';
+  $('loadNum').textContent = total ? `${(got / 1e6).toFixed(1)} of ${(total / 1e6).toFixed(1)} MB` : `${(got / 1e6).toFixed(1)} MB`;
+}
+async function download(url, signal) {
+  const r = await fetch(url, { signal });
+  if (!r.ok) throw r;
+  const total = +r.headers.get('content-length') || 0;
+  if (!r.body) return r.arrayBuffer();
+  const reader = r.body.getReader(), parts = [];
+  let got = 0, last = 0;
+  showProgress(0, total);
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    parts.push(value); got += value.length;
+    const now = performance.now();
+    if (now - last > 100) { last = now; showProgress(got, total); }
+  }
+  showProgress(got, total || got);
+  const out = new Uint8Array(got);
+  let o = 0;
+  for (const p of parts) { out.set(p, o); o += p.length; }
+  return out.buffer;
+}
 async function loadModel(url, offsetY, signal) {
-  const buf = await fetch(url, { signal }).then((r) => { if (!r.ok) throw r; return r.arrayBuffer(); });
+  const buf = await download(url, signal);
   const gltf = await gltfLoader.parseAsync(buf, url.slice(0, url.lastIndexOf('/') + 1));
   const root = gltf.scene;
   root.traverse((o) => {
@@ -1250,14 +1283,15 @@ async function loadModel(url, offsetY, signal) {
   return root;
 }
 
-// Full or lite mesh. The choice is remembered; with no choice yet, a big full model (over 25 MB) starts as lite.
+// Full or lite mesh. The choice is remembered; with no choice yet the lite file is used (it is several times
+// smaller, so it loads in seconds instead of half a minute on a slow connection).
 const MQ_KEY = 'room3d.mesh';
 const mq = { sizes: null, file: null, base: '', offset: 0, q: 'full', loading: false, abort: null, current: null };
 const mbLabel = (n) => `${(n / 1e6).toFixed(1)} MB`;
 function defaultQuality(sizes) {
   if (!sizes?.lite) return 'full';
   const saved = localStorage.getItem(MQ_KEY);
-  return saved === 'full' || saved === 'lite' ? saved : (sizes.full > 25e6 ? 'lite' : 'full');
+  return saved === 'full' || saved === 'lite' ? saved : 'lite';
 }
 function paintQuality() {
   const show = !!mq.sizes?.lite;
@@ -1304,6 +1338,7 @@ async function loadChosenModel(token) {
 async function swapMesh() {
   const token = loadToken, scan = currentScan;
   $('loadingText').textContent = `Loading ${mq.q} mesh`;
+  $('loadProg').hidden = true;
   $('loading').hidden = false;
   try {
     const m = await loadChosenModel(token);
@@ -1345,6 +1380,8 @@ async function openScan(job) {
   renderScans();
   $('scanName').textContent = job.name || job.id;
   $('loadingText').textContent = `Loading ${job.name || job.id}`;
+  $('loadProg').hidden = true;
+  $('empty').hidden = true;
   $('loading').hidden = false;
   const base = `/results/${encodeURIComponent(job.id)}/`;
   let sc;
