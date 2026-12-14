@@ -47,8 +47,50 @@ def _floor_height(P, ij, inb, W, H, tile=10):
     return hgt[np.clip(ij[:, 1] // tile, 0, th - 1), np.clip(ij[:, 0] // tile, 0, tw - 1)]
 
 
+OPEN_WIDTH = (0.4, 3.0)    # metres across a hand-opened doorway
+OPEN_EXTEND = 0.5          # the strip runs this far past both clicked points
+
+
+def clamp_width(w) -> float:
+    try:
+        w = float(w)
+    except (TypeError, ValueError):
+        w = 1.0
+    return min(OPEN_WIDTH[1], max(OPEN_WIDTH[0], w if np.isfinite(w) else 1.0))
+
+
+def edit_masks(edits: dict, origin, cell: float, W: int, H: int) -> tuple[np.ndarray, np.ndarray]:
+    """Boolean (H, W) masks of hand edits. An "open" item is a segment a to b walked through the closed door:
+    cells within width/2 of it, plus 0.5 m past both ends, become doorway. A "block" item is a polygon."""
+    from .zones import contains
+    xs = origin[0] + (np.arange(W) + 0.5) * cell
+    zs = origin[1] + (np.arange(H) + 0.5) * cell
+    X, Z = np.meshgrid(xs, zs)
+    opened = np.zeros((H, W), bool)
+    for o in edits.get("open") or []:
+        a, b = np.asarray(o["a"], float), np.asarray(o["b"], float)
+        d = b - a
+        L = float(np.hypot(*d))
+        u = d / L if L > 1e-6 else np.array([1.0, 0.0])
+        s = (X - a[0]) * u[0] + (Z - a[1]) * u[1]
+        t = (X - a[0]) * -u[1] + (Z - a[1]) * u[0]
+        opened |= (np.abs(t) <= clamp_width(o.get("width", 1.0)) / 2) & (s >= -OPEN_EXTEND) & (s <= L + OPEN_EXTEND)
+    blocked = np.zeros((H, W), bool)
+    for bl in edits.get("block") or []:
+        poly = bl["polygon"]
+        px, pz = [p[0] for p in poly], [p[1] for p in poly]
+        i0, i1 = max(0, int((min(px) - origin[0]) / cell)), min(W, int((max(px) - origin[0]) / cell) + 2)
+        j0, j1 = max(0, int((min(pz) - origin[1]) / cell)), min(H, int((max(pz) - origin[1]) / cell) + 2)
+        for j in range(j0, j1):
+            for i in range(i0, i1):
+                if contains(poly, xs[i], zs[j]):
+                    blocked[j, i] = True
+    return opened, blocked
+
+
 def build_nav(P: np.ndarray, walls: list[dict], ceiling: float, floor_extent: dict,
-              cell: float = CELL, radius: float = RADIUS, door_radius: float = DOOR_RADIUS) -> dict:
+              cell: float = CELL, radius: float = RADIUS, door_radius: float = DOOR_RADIUS,
+              edits: dict | None = None) -> dict:
     origin = np.asarray(floor_extent["min"], float) - PAD
     W, H = (np.ceil((np.asarray(floor_extent["max"], float) + PAD - origin) / cell)).astype(int)
     ij = np.floor((P[:, [0, 2]] - origin) / cell).astype(int)
@@ -85,11 +127,19 @@ def build_nav(P: np.ndarray, walls: list[dict], ceiling: float, floor_extent: di
             t = max(t, o1)
     wall = ndi.binary_dilation(wall)
     door = ndi.binary_dilation(door, iterations=int(round(0.3 / cell)))
+    solid = solid.copy()
+    opened = np.zeros((H, W), bool)
+    blocked = np.zeros((H, W), bool)
+    if edits:
+        opened, blocked = edit_masks(edits, origin, cell, W, H)
+        wall &= ~opened
+        solid &= ~opened
+        door |= opened
     floor |= door                                  # thresholds are often unscanned
     # grow obstacles a cell to catch thin legs, but not in doorways where 5 cm decides if you fit
     obst = np.where(door, solid, ndi.binary_dilation(solid, np.ones((3, 3))))
 
-    free = floor & ~obst & ~wall
+    free = floor & ~obst & ~wall & ~blocked
     clear = ndi.distance_transform_edt(free) * cell
     walk = free & ((clear >= radius) | (door & (clear >= door_radius)))
     lab, n = ndi.label(walk, np.ones((3, 3)))
@@ -111,10 +161,21 @@ def read_points(path: Path) -> np.ndarray:
     return np.frombuffer(buf, np.float32, n * 3, 4).reshape(n, 3)
 
 
+def load_edits(out: Path) -> dict:
+    f = Path(out) / "nav_edits.json"
+    try:
+        e = json.loads(f.read_text())
+        return {"open": list(e.get("open") or []), "block": list(e.get("block") or [])}
+    except (OSError, ValueError, AttributeError):
+        return {"open": [], "block": []}
+
+
 def rebuild(out: Path) -> dict:
     out = Path(out)
     sc = json.loads((out / "scene.json").read_text())
-    nav = build_nav(read_points(out / "points.bin"), sc["walls"], sc["ceiling_height"], sc["floor_extent"])
+    e = load_edits(out)
+    nav = build_nav(read_points(out / "points.bin"), sc["walls"], sc["ceiling_height"], sc["floor_extent"],
+                    edits=e if e["open"] or e["block"] else None)
     (out / "nav.json").write_text(json.dumps(nav))
     return nav
 
