@@ -3,6 +3,7 @@
 Run:  .venv/bin/python tests/test_zones.py"""
 
 import json
+import os
 import sys
 import tempfile
 from pathlib import Path
@@ -51,7 +52,9 @@ def test_api():
         (Path(tmp) / "s").mkdir()
         (Path(tmp) / "s" / "scene.json").write_text(json.dumps({"walls": [], "objects": []}))
         server.jobs["s"] = {"id": "s", "status": "done"}
-        c = TestClient(server.app)
+        os.environ["ADMIN_PASSWORD"] = "test-pw"
+        c = TestClient(server.app, headers={"X-Trailo": "1"})
+        assert c.post("/api/admin/login", json={"password": "test-pw"}).status_code == 200
         zone = {"name": "Hall", "category": "hall", "kind": "zone", "polygon": [[0, 0], [0, 3], [3, 3], [3, 0]]}
         r = c.post("/api/scans/s/pois", json=zone)
         assert r.status_code == 200, r.text
