@@ -4,6 +4,7 @@
 <head>
 <meta charset="utf-8">
 <base href="/">
+<script>if (location.pathname === '/' && !location.search && location.hash.length < 2) location.replace('/map');  // plain / is the map home</script>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='4' fill='%232563eb'/%3E%3Ccircle cx='8' cy='8' r='3' fill='%23fff'/%3E%3C/svg%3E">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#eef0f3">
@@ -99,6 +100,9 @@
   .search input::placeholder { color: var(--text-3); }
   .search input::-webkit-search-cancel-button { display: none; }
   .search kbd { margin-right: 6px; }
+  .maplink { display: none; align-items: center; gap: 6px; flex: none; height: 32px; padding: 0 10px 0 8px; margin-left: -6px; border-radius: 9px; background: var(--accent-soft);
+    color: var(--accent-2); font-weight: 600; font-size: 13px; text-decoration: none; } .maplink svg { width: 18px; height: 18px; }
+  body.public .maplink { display: inline-flex; }
   .search .field:focus-within kbd, .search.has-text kbd { display: none; }
   #qClear { display: none; }
   .search.has-text #qClear { display: inline-grid; }
@@ -462,9 +466,20 @@
   #drawBar .di { width: 36px; height: 36px; border-radius: 10px; background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; flex: none; }
   #drawBar .di svg { width: 20px; height: 20px; }
   #drawBar .dt { display: grid; min-width: 0; }
+  @media (min-width: 821px) { #drawBar .dt { min-width: 292px; } }
+  body.placing #labels, body.drawing #labels { display: none; }
   #drawBar .dm { font-weight: 600; white-space: nowrap; }
   #drawBar .ds { font-size: 12.5px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #drawBar .da { display: flex; gap: 6px; padding-left: 4px; }
+  #drawBar.warn .di { background: #fef3c7; color: #b45309; }
+  #drawBar.warn .ds { color: #b45309; font-weight: 500; }
+  #drawBar .mode { height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--border-2); background: var(--surface); font-size: 13px; font-weight: 600; color: var(--text-2); white-space: nowrap; }
+  #drawBar .mode[aria-pressed=true] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+  .rot { display: flex; align-items: center; gap: 8px; }
+  .rot > span { flex: 1; font-size: 13px; color: var(--text-2); }
+  #toast .tact { margin-left: 4px; padding: 4px 10px; border: 0; border-radius: 8px; background: rgba(255, 255, 255, .14); color: #fff; font-weight: 600; font-size: 13px; }
+  #toast .tact:hover { background: rgba(255, 255, 255, .24); }
+  body.moving, body.moving * { cursor: grabbing !important; }
   @media (max-width: 1240px) and (min-width: 821px) {
     #drawBar { left: calc(var(--side) + 2 * var(--gap)); transform: none; }
   }
@@ -652,7 +667,7 @@
   <div id="side">
     <div class="search" role="search">
       <div class="field float">
-        <i data-icon="searchL"></i>
+        <a class="maplink" href="/map" title="Back to the map"><i data-icon="topL"></i>Map</a><i data-icon="searchL"></i>
         <input id="q" type="search" placeholder="Search places" autocomplete="off" spellcheck="false"
           role="combobox" aria-expanded="false" aria-controls="results" aria-label="Search places">
         <span class="listen-tag" aria-hidden="true"><i><b></b><b></b><b></b></i><span id="listenTxt">Listening</span></span>
@@ -714,6 +729,7 @@
       <button class="tool edit-only" id="addZone" data-tip="Add zone" aria-label="Add zone"><i data-icon="zoneL"></i></button>
       <button class="tool edit-only" id="addAnchor" data-tip="Add AR marker" aria-label="Add AR marker"><i data-icon="qrL"></i></button>
       <button class="tool edit-only" id="labelsBtn" data-tip="Labels and AI" aria-label="Labels and AI" aria-expanded="false" aria-controls="labels"><i data-icon="sparkL"></i></button>
+      <button class="tool edit-only" id="fixNav" data-tip="Fix walkable area" aria-label="Fix walkable area"><i data-icon="doorL"></i></button>
       <button class="tool edit-only" id="addLandmark" data-tip="Add landmark" aria-label="Add landmark"><i data-icon="landmarkL"></i></button>
       <button class="tool" id="tourBtn" data-tip="Replay the filmed walk" aria-label="Tour" hidden><i data-icon="tourL"></i></button>
     </div>
@@ -806,6 +822,8 @@
     <span class="di"><i data-icon="zone"></i></span>
     <span class="dt"><span class="dm" id="drawMsg">Click the floor to add corners</span><span class="ds" id="drawSub">Click the first point, double-click or press Enter to finish. Esc cancels.</span></span>
     <span class="da">
+      <button class="mode" id="drawSurf" aria-pressed="false" hidden>On the floor</button>
+      <button class="btn sm" id="drawTop"><i data-icon="topL"></i>Top view</button>
       <button class="btn sm" id="drawUndo" disabled><i data-icon="undo"></i>Undo</button>
       <button class="btn sm primary" id="drawDone" disabled>Finish</button>
       <button class="ib" id="drawCancel" aria-label="Cancel drawing"><i data-icon="xs"></i></button>
@@ -842,6 +860,8 @@ import { CATEGORIES, catChip, catColor, catIcon, catLabel, deletePoi, fadePins, 
 import { SOLAR, hydrateIcons, icon } from './icons.js';
 import * as Z from './zones.js';
 import * as LM from './landmarks.js';
+import * as PL from './placing.js';
+import * as NE from './navedit.js';
 import * as voice from './voice.js';
 
 // Public viewer at /, editor at /admin/edit (checked against the session below). The server refuses writes either way.
@@ -928,6 +948,7 @@ function clearPins() {
     p.element.classList.toggle('under', hit);
   }
 }
+let clearOn = false;
 const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
   const dt = clock.getDelta();
@@ -935,9 +956,14 @@ renderer.setAnimationLoop(() => {
   else if (flight) flyStep();
   if (walk.active) walk.step(dt);
   else controls.update();
-  cutPlane.constant = walk.active || !$('cutaway').checked ? 1e5 : Math.min(2.3, walk.ceil - 0.4);
+  // while an editor tool is placing something, hide everything above head height so a top view shows the floor plan
+  const clr = EDIT && !walk.active && (N.placing || A.on || D.on || LM.picking() || NE.on());
+  if (clr !== clearOn) { clearOn = clr; applyToggles(); }
+  cutPlane.constant = walk.active ? 1e5 : clr ? PL.CLEAR_H : !$('cutaway').checked ? 1e5 : Math.min(2.3, walk.ceil - 0.4);
   navFrame(dt);
   shiftView(dt);
+  ghostFrame();
+  handleFrame();
   marker.position.copy(controls.target);
   marker.visible = !walk.active && $('showTarget').checked && !!currentScan;
   renderer.render(scene, camera);
@@ -1208,6 +1234,7 @@ function clearScene(keepPoints = false) {
 }
 
 let currentScan = null, home = null, loadToken = 0;
+let sceneWalls = [];                  // scene.json walls, with doorway openings: where markers and landmark points snap
 
 // points.bin: u32 count, f32 xyz*n, u8 rgb*n. Only fetched when the cloud is actually shown.
 async function loadPoints(id, token) {
@@ -1455,6 +1482,7 @@ async function openScan(job) {
 
   const wallMat = new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: $('wop').value / 100,
     depthWrite: false, side: THREE.DoubleSide });
+  sceneWalls = sc.walls || [];
   const pieces = wallPieces(sc.walls);
   for (const w of pieces) {
     const dx = w.x2 - w.x1, dz = w.z2 - w.z1, L = Math.hypot(dx, dz);
@@ -1532,6 +1560,7 @@ function resetView() {
   camera.position.copy(home.target).addScaledVector(home.pos.clone().sub(home.target), camera.aspect < 1 ? Math.min(1.9, 1 / camera.aspect) : 1);
 }
 $('resetView').onclick = resetView;
+$('drawTop').onclick = () => $('topView').click();
 $('topView').onclick = () => {
   if (!home) return;
   controls.target.set(home.target.x, 0, home.target.z);
@@ -1539,7 +1568,7 @@ $('topView').onclick = () => {
 };
 
 function applyToggles() {
-  for (const k of LAYERS) layers[k].visible = $('L-' + k).checked;
+  for (const k of LAYERS) layers[k].visible = $('L-' + k).checked && !(clearOn && k === 'ceiling');
   if ($('L-points').checked && currentScan && pointsFor !== currentScan) {
     loadPoints(currentScan, loadToken).catch(() => toast('The point cloud could not be loaded.', true));
   }
@@ -1701,6 +1730,18 @@ async function loadNav(id, token, fx, fz) {
   deepLink();
 }
 
+// Reload the walkable grid after a nav edit: overlay, minimap, distances and the current route all use the new grid.
+async function reloadNav() {
+  const id = currentScan, navj = await fetch(`/results/${encodeURIComponent(id)}/nav.json?t=${Date.now()}`, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null));
+  if (id !== currentScan || !navj?.walkable) throw new Error('The walkable map could not be reloaded.');
+  for (const o of [...layers.nav.children]) { o.material.map?.dispose(); o.geometry.dispose(); layers.nav.remove(o); }
+  N.grid = walk.grid = nav.loadGrid(navj);
+  buildWalkable(N.grid);
+  const area = Math.round(navj.walkable * navj.cell ** 2);
+  for (const e of [$('readout'), $('scanMeta')]) e.textContent = e.textContent.replace(/, \d+ m² walkable/, `, ${area} m² walkable`);
+  if (N.start) setStart(N.start.xz, N.start.label); else renderPlaces();
+}
+
 // Shareable searches: ?q=<query> runs the search and opens the best match, &go=1 also draws the route to it,
 // &from=<query> starts the route at the best match for that instead of the default start point.
 let deepDone = false;
@@ -1729,13 +1770,14 @@ const arrowGeo = (() => {      // a flat arrow on the floor pointing +z, 0.7 m l
 })();
 const anchorMat = new THREE.MeshBasicMaterial({ color: 0x2563eb, side: THREE.DoubleSide, depthTest: false });
 const anchorRing = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide, depthTest: false });
-function anchorArrow(x, z, yaw) {
+function anchorArrow(x, z, yaw, [dotMat, haloMat] = [anchorMat, anchorRing], withArrow = true) {
   const g = new THREE.Group();
-  const dot = new THREE.Mesh(new THREE.CircleGeometry(0.1, 24).rotateX(-Math.PI / 2), anchorMat), halo = new THREE.Mesh(new THREE.CircleGeometry(0.15, 24).rotateX(-Math.PI / 2), anchorRing);
-  const arrow = new THREE.Mesh(arrowGeo, anchorMat);
+  const dot = new THREE.Mesh(new THREE.CircleGeometry(0.1, 24).rotateX(-Math.PI / 2), dotMat), halo = new THREE.Mesh(new THREE.CircleGeometry(0.15, 24).rotateX(-Math.PI / 2), haloMat);
+  const arrow = new THREE.Mesh(arrowGeo, dotMat);
   halo.position.y = 0.03; dot.position.y = 0.032; arrow.position.y = 0.034;
   for (const m of [halo, dot, arrow]) m.renderOrder = 9;
-  g.add(halo, dot, arrow);
+  g.add(halo, dot);
+  if (withArrow) g.add(arrow);
   g.position.set(x, 0, z); g.rotation.y = yaw;
   return g;
 }
@@ -1753,7 +1795,7 @@ function setPois(all) {
     if (isAnchor(p)) {
       const pin = makePin(p, (q) => openCard(q, true));
       pin.element.classList.add('anchor'); layers.pins.add(pin);
-      const m = anchorArrow(p.pos[0], p.pos[2], p.yaw || 0); layers.pins.add(m); N.anchorMeshes.push(m);
+      const m = anchorArrow(p.pos[0], p.pos[2], p.yaw || 0); m.userData.poiId = p.id; layers.pins.add(m); N.anchorMeshes.push(m);
       return pin;
     }
     if (Z.isZone(p)) {
@@ -2140,6 +2182,7 @@ function editCard(poi) {
   if (!ADMIN) return;
   const zone = Z.isZone(poi), anchor = isAnchor(poi), what = zone ? 'zone' : anchor ? 'AR marker' : 'place';
   closeQr();
+  if (anchor) { poi.yawDraft = poi.yaw; showAnchorPreview([poi.pos[0], poi.pos[2]], poi.yaw); }
   const cats = Object.entries(CATEGORIES).filter(([k]) => k !== 'anchor').map(([k, [l]]) => `<option value="${k}" ${k === (poi.category || 'other') ? 'selected' : ''}>${l}</option>`).join('');
   const sub = poi.id ? esc(poi.name) : anchor ? 'Name the spot where it is taped' : zone ? `${Z.fmtArea(Z.polyArea(poi.polygon))} outlined. Give it a name` : 'Name it so people can find it';
   $('card').innerHTML = sheetHead(poi.id ? `Edit ${what}` : `New ${what}`, sub) + `<div class="vb">
@@ -2147,6 +2190,7 @@ function editCard(poi) {
       <label>Name <input class="input" name="name" required maxlength="60" value="${esc(poi.name || '')}" placeholder="${zone ? 'e.g. Reception' : anchor ? 'e.g. Main door' : 'e.g. Meeting room'}"></label>
       ${anchor ? '' : `<label>Category <select class="input" name="category">${cats}</select></label>
       <label><span>Other names <small>separated by commas</small></span><input class="input" name="aliases" value="${esc((poi.aliases || []).join(', '))}" placeholder="e.g. boardroom, conference room"></label>`}
+      ${anchor ? `<div class="rot"><span>Facing</span><button type="button" class="btn sm" data-a="turn" data-d="1">Turn left 15°</button><button type="button" class="btn sm" data-a="turn" data-d="-1">Turn right 15°</button></div>` : ''}
       ${zone && poi.id ? `<button type="button" class="btn sm" data-a="redraw">${I.zone}Redraw outline</button>` : ''}
       <div class="acts"><button class="btn primary">Save ${what}</button><button type="button" class="btn" data-a="cancel">Cancel</button></div>
     </form></div>`;
@@ -2155,10 +2199,11 @@ function editCard(poi) {
   f.name.focus();
   f.onsubmit = async (e) => {
     e.preventDefault();
-    const body = anchor ? { id: poi.id, name: f.name.value, category: 'anchor', kind: 'anchor', pos: poi.pos, yaw: poi.yaw, aliases: [] }
+    const body = anchor ? { id: poi.id, name: f.name.value, category: 'anchor', kind: 'anchor', pos: poi.pos, yaw: poi.yawDraft ?? poi.yaw, aliases: [] }
       : { id: poi.id, name: f.name.value, category: f.category.value, pos: poi.pos,
         aliases: f.aliases.value.split(',').map((a) => a.trim()).filter(Boolean) };
     if (zone) Object.assign(body, { kind: 'zone', polygon: poi.polygon });
+    else if (poi.object) body.object = true;
     try {
       const saved = await savePoi(currentScan, body);
       setPois(await fetchPois(currentScan));
@@ -2180,6 +2225,13 @@ $('card').addEventListener('click', async (e) => {
   if (a.dataset.a === 'go') navigateTo(poi);
   if (a.dataset.a === 'from') { setStart(poiXZ(poi), poi.name); toast(`Routes now start from ${poi.name}.`); }
   if (a.dataset.a === 'edit') editCard(poi);
+  if (a.dataset.a === 'turn' && isAnchor(poi)) {
+    // positive yaw turns toward +x, which is anticlockwise seen from above
+    let y = (poi.yawDraft ?? poi.yaw) + +a.dataset.d * Math.PI / 12;
+    y = Math.atan2(Math.sin(y), Math.cos(y));
+    poi.yawDraft = +y.toFixed(4);
+    showAnchorPreview([poi.pos[0], poi.pos[2]], poi.yawDraft);
+  }
   if (a.dataset.a === 'redraw') startDrawing(poi);
   if (a.dataset.a === 'share') toggleQr(poi, a);
   if (a.dataset.a === 'ar') toggleQr(poi, a, 'ar');
@@ -2250,11 +2302,86 @@ $('qrPop').addEventListener('click', async (e) => {
 addEventListener('pointerdown', (e) => { if (!$('qrPop').hidden && !e.target.closest?.('#qrPop, [data-a=share], [data-a=ar]')) closeQr(); });
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('qrPop').hidden) closeQr(); });
 
-// ---------------------------------------------------------------- add-place mode: click the model to drop a pin
+// ---------------------------------------------------------------- add-place mode: click the floor to drop a pin
+// The view above 1.9 m is hidden while this runs (see the animation loop). A ghost pin follows the pointer on the floor, blue on
+// walkable floor and amber off it. Holding Alt (or the "On a surface" chip) aims at the mesh instead, to pin a thing on a wall or table.
+const walkableAt = (x, z) => !N.grid || nav.clearanceAt(N.grid, x, z) > 0;
+const PLACE = { surface: false, alt: false, last: null, at: null };
+const ghostMats = { ok: new THREE.MeshBasicMaterial({ color: 0x2563eb, transparent: true, opacity: 0.9, depthTest: false }),
+  off: new THREE.MeshBasicMaterial({ color: 0xd97706, transparent: true, opacity: 0.9, depthTest: false }) };
+const ghostPin = new THREE.Group();
+{
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.1, 0.17, 32).rotateX(-Math.PI / 2), ghostMats.ok);
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.9, 8).translate(0, 0.45, 0), ghostMats.ok);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.085, 16, 12).translate(0, 0.9, 0), ghostMats.ok);
+  ring.position.y = 0.03;
+  for (const m of [ring, stem, head]) m.renderOrder = 12;
+  ghostPin.add(ring, stem, head);
+  ghostPin.visible = false;
+  scene.add(ghostPin);
+}
+const tintGhost = (ok) => ghostPin.children.forEach((m) => (m.material = ok ? ghostMats.ok : ghostMats.off));
+function setBar(msg, sub, warn = false, icon_ = null) {
+  $('drawMsg').textContent = msg; $('drawSub').textContent = sub;
+  $('drawBar').classList.toggle('warn', warn);
+  if (icon_) $('drawBar').querySelector('.di').innerHTML = icon(icon_);
+}
+const NOT_WALKABLE = 'Not on the walkable floor; people can’t route here';
+function syncPlaceBar() {
+  const surf = PLACE.surface || PLACE.alt, ok = !PLACE.at || surf || walkableAt(PLACE.at[0], PLACE.at[2]);
+  $('drawSurf').textContent = surf ? 'On a surface' : 'On the floor';
+  $('drawSurf').setAttribute('aria-pressed', String(surf));
+  if (surf) setBar('Click the thing to pin it', 'The pin lands at the height you click. Esc cancels.');
+  else setBar('Click where the place is', ok ? 'Hold Alt to pin something on a wall or table. Esc cancels.' : NOT_WALKABLE, !ok);
+}
+// What a click at the screen point would hit: [x, y, z, onSurface]. The floor is the y = 0 plane; the surface mode
+// raycasts the model, ignoring anything above the clipped height (the ceiling).
+function placeHit(cx, cy, surface) {
+  ray.setFromCamera(ndcOf(cx, cy), camera);
+  if (surface) {
+    const targets = ['mesh', 'points', 'floor', 'objects'].map((k) => layers[k]).filter((g) => g.visible);
+    const h = ray.intersectObjects(targets, true).find((x) => !x.object.isLine && x.point.y <= PL.CLEAR_H);
+    if (h) return [h.point.x, Math.max(0, h.point.y), h.point.z, h.point.y > 0.05];
+  }
+  const p = ray.ray.intersectPlane(floorPlane, new THREE.Vector3());
+  return p && p.distanceTo(camera.position) < 80 ? [p.x, 0, p.z, false] : null;
+}
+function updateGhost() {
+  if (!N.placing || !PLACE.last) { ghostPin.visible = false; return; }
+  const h = placeHit(PLACE.last[0], PLACE.last[1], PLACE.surface || PLACE.alt);
+  PLACE.at = h;
+  ghostPin.visible = !!h;
+  if (h) {
+    ghostPin.position.set(h[0], h[1], h[2]);
+    tintGhost(h[3] || walkableAt(h[0], h[2]));
+    const [, stem, head] = ghostPin.children, low = h[3];          // on a surface the label sits just above the point
+    stem.scale.y = low ? 0.17 : 1; head.position.y = low ? -0.75 : 0;
+  }
+  syncPlaceBar();
+}
+// the pin stays where it was dropped while its form is open
+function showPending(h) { ghostPin.position.set(h[0], h[1], h[2]); tintGhost(true); ghostPin.visible = true; }
+const hidePending = () => { if (!N.placing) ghostPin.visible = false; };
+function ghostFrame() {
+  if (ghostPin.visible) ghostPin.scale.setScalar(THREE.MathUtils.clamp(camera.position.distanceTo(ghostPin.position) / 10, 0.8, 5));
+}
 function setPlacing(on) {
+  const was = N.placing;
   N.placing = on;
-  document.body.classList.toggle('placing', on);
+  document.body.classList.toggle('placing', on || A.on || LM.active());
   $('addPlace').classList.toggle('on', on);
+  if (on && !was) {
+    Object.assign(PLACE, { surface: false, alt: false, last: null, at: null });
+    ghostPin.visible = false;
+    $('drawBar').hidden = false; $('drawUndo').hidden = $('drawDone').hidden = true; $('drawSurf').hidden = false;
+    syncPlaceBar();
+    $('drawBar').querySelector('.di').innerHTML = icon('place');
+  } else if (!on && was) {
+    $('drawBar').hidden = true; $('drawUndo').hidden = $('drawDone').hidden = false; $('drawSurf').hidden = true;
+    $('drawBar').classList.remove('warn');
+    $('drawBar').querySelector('.di').innerHTML = icon('zone');
+    ghostPin.visible = false;
+  }
 }
 function startPlacing() {
   if (!ADMIN) return;
@@ -2262,12 +2389,15 @@ function startPlacing() {
   if (walk.active) walk.exit();
   stopAnchor();
   stopDrawing();
+  stopPreview(false);
   setPlacing(true);
+  ghostPin.visible = false;
   if (sheetView === 'place') setView(N.route ? 'route' : 'home');
-  toast('Click the floor where the place is. Esc cancels.');
+  if (small()) setSnap('peek');
 }
 $('addPlace').onclick = () => (N.placing ? setPlacing(false) : startPlacing());
 $('addPlace2').onclick = startPlacing;
+$('drawSurf').onclick = () => { PLACE.surface = !PLACE.surface; updateGhost(); };
 const floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 let downAt = null;
 renderer.domElement.addEventListener('pointerdown', (e) => { downAt = [e.clientX, e.clientY]; });
@@ -2275,45 +2405,67 @@ const ndcOf = (cx, cy) => {
   const r = renderer.domElement.getBoundingClientRect();
   return new THREE.Vector2(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1);
 };
+renderer.domElement.addEventListener('pointermove', (e) => {
+  if (!N.placing || e.pointerType !== 'mouse') return;
+  PLACE.last = [e.clientX, e.clientY]; PLACE.alt = e.altKey;
+  updateGhost();
+});
+renderer.domElement.addEventListener('pointerleave', () => { if (N.placing) { PLACE.last = null; PLACE.at = null; ghostPin.visible = false; syncPlaceBar(); } });
+addEventListener('keydown', (e) => { if (e.key === 'Alt' && N.placing) { PLACE.alt = true; updateGhost(); } });
+addEventListener('keyup', (e) => { if (e.key === 'Alt' && N.placing) { PLACE.alt = false; updateGhost(); } });
+addEventListener('blur', () => { if (N.placing && PLACE.alt) { PLACE.alt = false; updateGhost(); } });
 renderer.domElement.addEventListener('pointerup', (e) => {
   if (A.on) return anchorUp(e);
   if (!downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 5) return;
   if (D.on) return drawClick(e.clientX, e.clientY);
   if (!N.placing) {
     // a click on a zone's floor opens its sheet (not while walking: there a click walks to the spot)
-    const z = !walk.active && zoneAt(e.clientX, e.clientY);
+    const z = !walk.active && !NE.on() && zoneAt(e.clientX, e.clientY);
     if (z) openCard(z, true);
     return;
   }
-  ray.setFromCamera(ndcOf(e.clientX, e.clientY), camera);
-  const targets = ['mesh', 'points', 'floor', 'objects'].map((k) => layers[k]).filter((g) => g.visible);
-  const hit = ray.intersectObjects(targets, true).find((h) => !h.object.isLine);
-  const p = hit ? hit.point : ray.ray.intersectPlane(floorPlane, new THREE.Vector3());
-  if (!p) return;
-  const poi = { name: '', category: 'room', aliases: [], pos: [+p.x.toFixed(3), +Math.max(0, p.y).toFixed(3), +p.z.toFixed(3)] };
+  const h = placeHit(e.clientX, e.clientY, PLACE.surface || e.altKey);
+  if (!h) return;
+  const poi = { name: '', category: 'room', aliases: [], pos: h.slice(0, 3).map((v) => +v.toFixed(3)) };
+  if (h[3]) poi.object = true;                  // pinned on a wall or table: routes stop short of it
   N.sel = poi;
+  setPlacing(false);
+  showPending(h);
   editCard(poi);
 });
 
 // ---------------------------------------------------------------- add AR marker: click the floor, then the way it faces
 // Two clicks, or one press-and-drag from the marker toward the room. The facing direction is stored as yaw = atan2(dx, dz).
-const A = { on: false, pos: null, down: null };
+const A = { on: false, pos: null, down: null, snap: null };
 const anchorPreview = new THREE.Group();
 scene.add(anchorPreview);
 function showAnchorPreview(pos, yaw) {
   for (const o of [...anchorPreview.children]) anchorPreview.remove(o);
   if (pos) anchorPreview.add(anchorArrow(pos[0], pos[1], yaw));
 }
-function syncAnchorBar() {
-  $('drawMsg').textContent = A.pos ? 'Now click the way the marker faces' : 'Click the floor where the marker is taped';
-  $('drawSub').textContent = A.pos ? 'Point out from the wall, into the room. Esc cancels.' : 'Or press on the spot and drag toward the room. Esc cancels.';
+// the ghost marker that follows the pointer: blue on walkable floor, amber off it; with an arrow once it has snapped to a wall
+const anchorGhost = new THREE.Group();
+scene.add(anchorGhost);
+const ghostArrowMats = {
+  ok: [new THREE.MeshBasicMaterial({ color: 0x2563eb, side: THREE.DoubleSide, depthTest: false, transparent: true, opacity: 0.75 }), anchorRing],
+  off: [new THREE.MeshBasicMaterial({ color: 0xd97706, side: THREE.DoubleSide, depthTest: false, transparent: true, opacity: 0.75 }), anchorRing],
+};
+function showAnchorGhost(pos, yaw, ok = true) {
+  for (const o of [...anchorGhost.children]) anchorGhost.remove(o);
+  if (pos) anchorGhost.add(anchorArrow(pos[0], pos[1], yaw ?? 0, ghostArrowMats[ok ? 'ok' : 'off'], yaw != null));
+}
+function syncAnchorBar(snap = null, ok = true) {
+  if (A.pos) setBar('Now click the way the marker faces', 'Point out from the wall, into the room. Esc cancels.');
+  else if (snap) setBar('Click to place the marker here', 'Snapped to the wall and facing the room. Alt turns snapping off.');
+  else if (!ok) setBar('Click where the marker is taped', NOT_WALKABLE, true);
+  else setBar('Click where the marker is taped', 'Near a wall it snaps. Elsewhere click twice or drag. Esc cancels.');
 }
 function startAnchor() {
   if (!ADMIN) return;
   if (!currentScan) return;
   if (walk.active) walk.exit();
   stopDrawing(); setPlacing(false); stopPreview(false);
-  Object.assign(A, { on: true, pos: null, down: null });
+  Object.assign(A, { on: true, pos: null, down: null, snap: null });
   controls.enabled = false;
   document.body.classList.add('placing', 'anchoring');
   $('addAnchor').classList.add('on');
@@ -2321,29 +2473,39 @@ function startAnchor() {
   if (sheetView === 'place') setView(N.route ? 'route' : 'home');
   if (small()) setSnap('peek');
   showAnchorPreview(null);
+  setBar('', '', false, 'preview');
   syncAnchorBar();
 }
 function stopAnchor() {
   if (!A.on) return;
-  A.on = false; A.pos = A.down = null;
+  A.on = false; A.pos = A.down = A.snap = null;
   controls.enabled = true;
+  showAnchorGhost(null);
   document.body.classList.remove('placing', 'anchoring');
   $('addAnchor').classList.remove('on');
   $('drawBar').hidden = true; $('drawUndo').hidden = $('drawDone').hidden = false;
+  $('drawBar').classList.remove('warn');
+  $('drawBar').querySelector('.di').innerHTML = icon('zone');
 }
 const yawFrom = (a, b) => Math.atan2(b[0] - a[0], b[1] - a[1]);
+const anchorSnapAt = (p, e) => (e?.altKey ? null : PL.wallSnap(sceneWalls, p[0], p[1], walkableAt));
 function anchorUp(e) {
   const p = floorPoint(e.clientX, e.clientY);
   if (!p) return;
   const moved = downAt && Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 5;
   if (!A.pos) {
     if (moved && A.down) return finishAnchor(A.down, p);
-    A.pos = p; syncAnchorBar(); showAnchorPreview(p, 0);
+    if (moved) return;                                        // an orbit-sized drag that did not start on the floor
+    const snap = anchorSnapAt(p, e);
+    if (snap) return placeAnchor(snap.pos, snap.yaw);         // one click: on the wall, facing the room
+    A.pos = p; showAnchorGhost(null); syncAnchorBar(); showAnchorPreview(p, 0);
   } else finishAnchor(A.pos, p);
 }
 function finishAnchor(pos, to) {
   if (Math.hypot(to[0] - pos[0], to[1] - pos[1]) < 0.15) return toast('Click further out, in the direction the marker faces.', true);
-  const yaw = +yawFrom(pos, to).toFixed(4);
+  placeAnchor(pos, +yawFrom(pos, to).toFixed(4));
+}
+function placeAnchor(pos, yaw) {
   stopAnchor();
   showAnchorPreview(pos, yaw);
   const poi = { name: '', category: 'anchor', kind: 'anchor', aliases: [], pos: [pos[0], 0, pos[1]], yaw };
@@ -2353,12 +2515,25 @@ function finishAnchor(pos, to) {
 renderer.domElement.addEventListener('pointerdown', (e) => { if (A.on && !A.pos) A.down = floorPoint(e.clientX, e.clientY); });
 renderer.domElement.addEventListener('pointermove', (e) => {
   if (!A.on) return;
-  const from = A.pos || (e.buttons & 1 ? A.down : null), p = from && floorPoint(e.clientX, e.clientY);
-  if (from && p) showAnchorPreview(from, yawFrom(from, p));
+  const p = floorPoint(e.clientX, e.clientY);
+  if (A.pos) { if (p) showAnchorPreview(A.pos, yawFrom(A.pos, p)); return; }
+  if (e.buttons & 1 && A.down) { showAnchorGhost(null); if (p) showAnchorPreview(A.down, yawFrom(A.down, p)); return; }
+  if (e.pointerType !== 'mouse') return;
+  if (!p) { showAnchorGhost(null); return; }
+  const snap = anchorSnapAt(p, e), at = snap ? snap.pos : p;
+  // a marker on a wall is fine if people can stand in front of it; elsewhere the spot itself must be walkable
+  const ok = snap ? walkableAt(at[0] + Math.sin(snap.yaw) * 0.5, at[1] + Math.cos(snap.yaw) * 0.5) : walkableAt(at[0], at[1]);
+  A.snap = snap;
+  showAnchorGhost(at, snap ? snap.yaw : null, ok);
+  syncAnchorBar(snap, ok);
 });
+renderer.domElement.addEventListener('pointerleave', () => { if (A.on && !A.pos) { showAnchorGhost(null); syncAnchorBar(); } });
 $('addAnchor').onclick = () => (A.on ? stopAnchor() : startAnchor());
-LM.init({ scene, camera, controls, renderer, layers, $, toast, sheetHead, getScan: () => currentScan, reload: async () => setPois(await fetchPois(currentScan)), showSheet: () => { if (sheetView !== 'place') setView('place'); }, closeSheet: () => closeCard(), sheetOpen: () => cardOpen(), peek: () => small() && setSnap('peek'), stopOthers: () => { if (walk.active) walk.exit(); stopAnchor(); stopDrawing(); setPlacing(false); stopPreview(false); }, walkable: (x, z) => !!N.grid && nav.clearanceAt(N.grid, x, z) > 0 });
+LM.init({ scene, camera, controls, renderer, layers, $, toast, sheetHead, getScan: () => currentScan, reload: async () => setPois(await fetchPois(currentScan)), showSheet: () => { if (sheetView !== 'place') setView('place'); }, closeSheet: () => closeCard(), sheetOpen: () => cardOpen(), peek: () => small() && setSnap('peek'), stopOthers: () => { if (walk.active) walk.exit(); stopAnchor(); stopDrawing(); setPlacing(false); stopPreview(false); }, walkable: (x, z) => !!N.grid && nav.clearanceAt(N.grid, x, z) > 0,
+  walls: () => sceneWalls, idle: () => ADMIN && !walk.active && !N.placing && !A.on && !D.on });
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && A.on) { stopAnchor(); showAnchorPreview(null); } });
+NE.init({ scene, camera, controls, renderer, toast, floorPoint, scan: () => currentScan, walls: () => sceneWalls, reloadNav, topView: () => $('topView').click(),
+  peek: () => small() && setSnap('peek'), small: () => small(), stopOthers: () => { if (walk.active) walk.exit(); stopAnchor(); stopDrawing(); setPlacing(false); stopPreview(false); if (sheetView === 'place') setView(N.route ? 'route' : 'home'); } });
 
 // ---------------------------------------------------------------- zones: hover, click, drawing
 // The zone under a screen point: the smallest one whose floor region the ray meets (a room inside a hall wins).
@@ -2384,7 +2559,7 @@ function setHoverZone(z) {
 renderer.domElement.addEventListener('pointermove', (e) => {
   if (e.pointerType !== 'mouse' || e.buttons) return;
   if (D.on) return drawMove(e.clientX, e.clientY);
-  setHoverZone(walk.active || N.placing || preview ? null : zoneAt(e.clientX, e.clientY));
+  setHoverZone(walk.active || N.placing || NE.on() || preview ? null : zoneAt(e.clientX, e.clientY));
 });
 renderer.domElement.addEventListener('pointerleave', () => { setHoverZone(null); if (D.on) drawMove(null); });
 
@@ -2437,9 +2612,9 @@ function drawRender() {
     drawG.add(a, b);
   });
 }
-function floorPoint(cx, cy) {
+function floorPoint(cx, cy, y = 0) {
   ray.setFromCamera(ndcOf(cx, cy), camera);
-  const p = ray.ray.intersectPlane(floorPlane, new THREE.Vector3());
+  const p = ray.ray.intersectPlane(y ? new THREE.Plane(new THREE.Vector3(0, 1, 0), -y) : floorPlane, new THREE.Vector3());
   return p && p.distanceTo(camera.position) < 80 ? [+p.x.toFixed(3), +p.z.toFixed(3)] : null;
 }
 const toScreen = ([x, z]) => {
@@ -2506,12 +2681,12 @@ function finishDrawing() {
   N.sel = zone;
   editCard(zone);
 }
-const clearPending = () => { if (D.on) return; showAnchorPreview(null); D.pending = null; D.pts = []; D.redraw = null; drawRender(); };
+const clearPending = () => { if (D.on) return; hidePending(); showAnchorPreview(null); D.pending = null; D.pts = []; D.redraw = null; drawRender(); };
 $('addZone').onclick = () => (D.on ? stopDrawing() : startDrawing());
 $('addZone2').onclick = () => startDrawing();
 $('drawUndo').onclick = () => { D.pts.pop(); syncDrawBar(); drawRender(); };
 $('drawDone').onclick = finishDrawing;
-$('drawCancel').onclick = () => { if (A.on) { stopAnchor(); showAnchorPreview(null); } else stopDrawing(); };
+$('drawCancel').onclick = () => { if (N.placing) setPlacing(false); else if (A.on) { stopAnchor(); showAnchorPreview(null); } else stopDrawing(); };
 renderer.domElement.addEventListener('dblclick', (e) => { if (D.on) { e.stopImmediatePropagation(); finishDrawing(); } }, true);
 addEventListener('keydown', (e) => {
   if (!D.on || e.target.closest?.('input, select, textarea')) return;
@@ -2519,6 +2694,161 @@ addEventListener('keydown', (e) => {
   else if (e.key === 'Escape') { e.preventDefault(); stopDrawing(); }
   else if (e.key === 'Backspace' || (e.key === 'z' && (e.ctrlKey || e.metaKey))) { e.preventDefault(); $('drawUndo').click(); }
 });
+
+// ---------------------------------------------------------------- moving things: drag a pin or a zone corner, nudge with arrow keys
+// Every move saves under the same id and offers an Undo that puts the old position back.
+const refreshPois = async () => setPois(await fetchPois(currentScan));
+function poiBody(p, over = {}) {
+  const b = { id: p.id, name: p.name, category: p.category, aliases: p.aliases || [], pos: p.pos };
+  if (isAnchor(p)) Object.assign(b, { kind: 'anchor', category: 'anchor', aliases: [], yaw: p.yaw });
+  else if (Z.isZone(p)) Object.assign(b, { kind: 'zone', polygon: p.polygon });
+  else if (p.object) b.object = true;
+  if (p.source) b.source = p.source;
+  return { ...b, ...over };
+}
+async function saveMove(poi, over, back) {
+  try {
+    await savePoi(currentScan, poiBody(poi, over));
+    await refreshPois();
+    toast(`Moved ${poi.name}.`, false, { label: 'Undo', fn: async () => {
+      try {
+        const cur = N.all.find((q) => q.id === poi.id) || poi;
+        await savePoi(currentScan, poiBody(cur, back)); await refreshPois(); toast('Moved back.');
+      } catch (err) { toast(err.message, true); }
+    } });
+  } catch (err) { toast(err.message, true); await refreshPois(); }
+}
+const canMove = () => ADMIN && EDIT && !walk.active && !N.placing && !A.on && !D.on && !LM.picking() && !NE.on();
+function setPinAt(poi, x, z) {
+  const pin = N.pins.find((p) => p.userData.poi === poi);
+  if (pin) pin.position.set(x, poi.pos[1] + (poi.object ? 0.15 : 0.9), z);
+  const m = N.anchorMeshes.find((q) => q.userData.poiId === poi.id);
+  if (m) m.position.set(x, 0, z);
+}
+
+// drag a place pin or an AR marker along the floor (at the height it already has)
+const MV = { poi: null, x0: 0, y0: 0, moved: false, at: null, suppress: false };
+document.addEventListener('pointerdown', (e) => {
+  if (e.button !== 0 || !canMove()) return;
+  const el = e.target.closest?.('.poi .pin');
+  const poi = el && N.pins.find((p) => p.element.contains(el))?.userData.poi;
+  if (!poi || Z.isZone(poi)) return;
+  Object.assign(MV, { poi, x0: e.clientX, y0: e.clientY, moved: false, at: null });
+}, true);
+addEventListener('pointermove', (e) => {
+  if (!MV.poi) return;
+  if (!MV.moved) {
+    if (Math.hypot(e.clientX - MV.x0, e.clientY - MV.y0) < 6) return;
+    MV.moved = true; closeQr(); controls.enabled = false;
+    document.body.classList.add('moving');
+  }
+  const p = floorPoint(e.clientX, e.clientY, MV.poi.pos[1]);
+  if (!p) return;
+  MV.at = p;
+  setPinAt(MV.poi, p[0], p[1]);
+  ghostPin.position.set(p[0], MV.poi.pos[1], p[1]); tintGhost(walkableAt(p[0], p[1]) || MV.poi.pos[1] > 0.05); ghostPin.visible = true;
+});
+addEventListener('pointerup', () => {
+  if (!MV.poi) return;
+  const { poi, at, moved } = MV;
+  MV.poi = null;
+  if (!moved) return;
+  MV.suppress = true; setTimeout(() => (MV.suppress = false), 80);       // the click that follows a drag must not open the pin
+  document.body.classList.remove('moving'); controls.enabled = true;
+  ghostPin.visible = false;
+  const from = poi.pos.slice();
+  if (!at || Math.hypot(at[0] - from[0], at[1] - from[2]) < 0.02) return setPois(N.all);
+  saveMove(poi, { pos: [+at[0].toFixed(3), from[1], +at[1].toFixed(3)] }, { pos: from });
+}, true);
+addEventListener('click', (e) => { if (MV.suppress) { e.stopPropagation(); e.preventDefault(); MV.suppress = false; } }, true);
+
+// arrow keys nudge the selected place by 5 cm (Shift 25 cm), in the directions seen on screen; the save waits for a pause
+const NUDGE = { poi: null, from: null, timer: 0 };
+function screenAxes() {
+  const m = camera.matrixWorld.elements, unit = (x, z) => { const l = Math.hypot(x, z); return [x / l, z / l]; };
+  const right = unit(m[0], m[2]);
+  return [right, Math.hypot(m[8], m[10]) > 0.2 ? unit(-m[8], -m[10]) : unit(m[4], m[6])];
+}
+function flushNudge() {
+  clearTimeout(NUDGE.timer);
+  const { poi, from } = NUDGE;
+  if (!poi) return;
+  NUDGE.poi = NUDGE.from = null;
+  saveMove(poi, { pos: poi.pos.slice() }, { pos: from });
+}
+addEventListener('keydown', (e) => {
+  const dx = { ArrowRight: 1, ArrowLeft: -1 }[e.key] || 0, dy = { ArrowUp: 1, ArrowDown: -1 }[e.key] || 0;
+  if (!(dx || dy) || e.ctrlKey || e.metaKey || e.altKey || !canMove() || e.target.closest?.('input, select, textarea')) return;
+  const poi = N.sel;
+  if (!poi?.id || Z.isZone(poi) || $('poiForm')) return;
+  e.preventDefault();
+  if (NUDGE.poi && NUDGE.poi !== poi) flushNudge();
+  if (!NUDGE.poi) Object.assign(NUDGE, { poi, from: poi.pos.slice() });
+  const [right, up] = screenAxes();
+  poi.pos = PL.nudged(poi.pos, right, up, dx, dy, e.shiftKey ? 0.25 : 0.05);
+  setPinAt(poi, poi.pos[0], poi.pos[2]);
+  clearTimeout(NUDGE.timer);
+  NUDGE.timer = setTimeout(flushNudge, 700);
+});
+
+// a zone's corners: drag one while its sheet is open. The outline must stay a simple polygon.
+const handleG = new THREE.Group();
+handleG.renderOrder = 10;
+scene.add(handleG);
+let handleKey = '';
+const zoneHandles = () => (canMove() && N.sel?.id && Z.isZone(N.sel) && !D.pending ? N.sel : null);
+function handleFrame() {
+  const z = zoneHandles(), key = z ? `${z.id}|${JSON.stringify(z.polygon)}` : '';
+  if (key !== handleKey) {
+    handleKey = key;
+    for (const o of [...handleG.children]) handleG.remove(o);
+    if (z) for (const [x, zz] of z.polygon) {
+      const a = new THREE.Mesh(dotRingGeo, dotRing), b = new THREE.Mesh(dotGeo, dotFill);
+      a.position.set(x, drawY + 0.04, zz); b.position.set(x, drawY + 0.041, zz); a.renderOrder = 13; b.renderOrder = 14;
+      handleG.add(a, b);
+    }
+  }
+  if (handleG.children.length) {
+    const sc = THREE.MathUtils.clamp(camera.position.distanceTo(controls.target) / 45, 0.06, 0.4) * 1.1;
+    handleG.children.forEach((m, i) => m.scale.setScalar(i % 2 ? sc * 0.62 : sc));
+  }
+}
+const ZD = { z: null, i: -1, pts: null, x0: 0, y0: 0, moved: false };
+renderer.domElement.addEventListener('pointerdown', (e) => {
+  const z = e.button === 0 && zoneHandles();
+  if (!z) return;
+  let best = -1, bd = 16;
+  z.polygon.forEach((c, i) => { const d = Math.hypot(...toScreen(c).map((v, k) => v - [e.clientX, e.clientY][k])); if (d < bd) { bd = d; best = i; } });
+  if (best < 0) return;
+  e.stopImmediatePropagation(); downAt = null;
+  Object.assign(ZD, { z, i: best, pts: z.polygon.map((c) => c.slice()), x0: e.clientX, y0: e.clientY, moved: false });
+  renderer.domElement.setPointerCapture(e.pointerId);
+}, true);
+renderer.domElement.addEventListener('pointermove', (e) => {
+  if (!ZD.z) return;
+  if (!ZD.moved) {
+    if (Math.hypot(e.clientX - ZD.x0, e.clientY - ZD.y0) < 6) return;
+    ZD.moved = true; controls.enabled = false; document.body.classList.add('moving');
+  }
+  const p = floorPoint(e.clientX, e.clientY);
+  if (!p) return;
+  ZD.pts[ZD.i] = p;
+  D.pending = ZD.pts; drawRender();
+});
+renderer.domElement.addEventListener('pointerup', (e) => {
+  if (!ZD.z) return;
+  e.stopImmediatePropagation();
+  const { z, pts, moved } = ZD;
+  ZD.z = null;
+  renderer.domElement.releasePointerCapture?.(e.pointerId);
+  document.body.classList.remove('moving'); controls.enabled = true;
+  D.pending = null; drawRender();
+  if (!moved) return;
+  if (Z.selfIntersects(pts)) return toast('That would make the outline cross itself, so the corner stayed put.', true);
+  if (Z.polyArea(pts) < 0.25) return toast('That zone would be too small, so the corner stayed put.', true);
+  const [lx, lz] = Z.labelPoint(pts), keep = Z.inPoly(pts, z.pos[0], z.pos[2]);
+  saveMove(z, { polygon: pts, pos: keep ? z.pos : [+lx.toFixed(3), 0, +lz.toFixed(3)] }, { polygon: z.polygon, pos: z.pos });
+}, true);
 
 // ---------------------------------------------------------------- places list + search
 function renderPlaces() {
@@ -2926,14 +3256,20 @@ function syncAdminBar(job) {
 }
 
 let toastTimer;
-function toast(msg, err = false) {
+function toast(msg, err = false, action = null) {
   const t = $('toast');
   t.innerHTML = icon(err ? 'warn' : 'ok');
   t.append(msg);
+  if (action) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'tact'; b.textContent = action.label;
+    b.onclick = () => { t.classList.remove('show'); action.fn(); };
+    t.append(b);
+  }
   t.classList.toggle('err', err);
   t.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => t.classList.remove('show'), err ? 9000 : 4000);
+  toastTimer = setTimeout(() => t.classList.remove('show'), err || action ? 9000 : 4000);
 }
 
 // ================================================================ start
