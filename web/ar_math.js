@@ -136,3 +136,22 @@ export function along(line, spacing = 0.5, from = 0) {
 // Signed angle to turn from `heading` (the yaw of the way you face) to face the direction (dx, dz).
 // Positive means turn right: facing +z (yaw 0), your right hand is -x, which has yaw -90 degrees.
 export const turnTo = (heading, dx, dz) => wrap(heading - yawOf(dx, dz));
+
+// The scan's walls as drawable segments: each wall minus its openings (doorways), [{x1, z1, x2, z2, h}], skipping slivers.
+// A wall is {x1, z1, x2, z2, height, openings: [[from, to], ...]} with the openings in metres along the wall.
+export function wallSegments(walls, height = 2.5, minLen = 0.05) {
+  const out = [];
+  for (const w of walls) {
+    const L = Math.hypot(w.x2 - w.x1, w.z2 - w.z1);
+    if (L < minLen) continue;
+    const gaps = (w.openings || []).map(([a, b]) => [Math.max(0, Math.min(a, b)), Math.min(L, Math.max(a, b))]).filter(([a, b]) => b > a).sort((p, q) => p[0] - q[0]);
+    const at = (s) => [w.x1 + (w.x2 - w.x1) * s / L, w.z1 + (w.z2 - w.z1) * s / L];
+    let s = 0;
+    const h = Math.min(w.height || height, height);
+    for (const [a, b] of [...gaps, [L, L]]) {
+      if (a - s >= minLen) { const [x1, z1] = at(s), [x2, z2] = at(a); out.push({ x1, z1, x2, z2, h }); }
+      s = Math.max(s, b);
+    }
+  }
+  return out;
+}
