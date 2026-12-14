@@ -9,6 +9,7 @@ Uploads are chunked (Cloudflare tunnels reject request bodies over 100 MB) and r
 Points of interest per scan (outputs/<id>/pois.json, auto doors + furniture until first saved):
   GET /api/scans/{id}/pois   POST /api/scans/{id}/pois  {id?, name, category, aliases, pos}
   zones (named floor areas) are POSTed with kind "zone" and polygon [[x, z], ...]; pos is then optional
+  landmarks (two tapped points for AR calibration) use kind "landmark", a, b [x, y, z], hint, photo (JPEG data URL)
   DELETE /api/scans/{id}/pois/{poi_id}
 Voice search fallback, for browsers without a working Web Speech API (Firefox, Brave):
   POST /api/transcribe   raw audio body (webm/ogg/mp4/wav, <= 2 MB) -> {text}
@@ -22,6 +23,7 @@ Jobs run one at a time in a worker thread. Job state lives in outputs/<id>/statu
 so queued/running jobs are picked up again after a restart.
 """
 
+import base64
 import hashlib
 import hmac
 import json
@@ -485,16 +487,60 @@ class Poi(BaseModel):
     category: str = "other"
     aliases: list[str] = []
     pos: list[float] | None = None
+    object: bool | None = None               # a place on a thing (a desk, a lift) rather than on the floor
     source: str | None = None                # "ai" for a place that came from auto-label
     kind: str | None = None                  # "zone" for a named floor area, "anchor" for a printed AR marker
     yaw: float | None = None                 # anchor only: the way the marker faces, atan2(dx, dz) in the floor plane
     polygon: list[list[float]] | None = None  # zone outline, [[x, z], ...]
+    a: list[float] | None = None             # landmark only: two points [x, y, z] on a known big feature (a door)
+    b: list[float] | None = None
+    hint: str | None = None                  # landmark only: how to recognise it
+    photo: str | None = None                 # landmark only: data:image/jpeg;base64,... snapshot with A and B marked
 
 
 def scan_dir(job_id: str, request: Request | None = None) -> Path:
     if job_id not in jobs or (request is not None and not visible(job_id, request)) or not (OUTPUTS / job_id / "scene.json").exists():
         raise HTTPException(404, "No such scan")
     return OUTPUTS / job_id
+
+
+LANDMARK_SPAN = (0.3, 20.0)                  # allowed horizontal distance A to B, metres
+MAX_PHOTO = 120 * 1024                       # characters of the data URL
+SCAN_MARGIN = 1.0                            # metres a landmark point may sit outside the scan's bounds
+
+
+def clean_landmark(d: Path, poi: Poi) -> tuple[dict, list[float]]:
+    """Validate a landmark (two points, optional hint and photo): its stored fields and its midpoint."""
+    pts = []
+    for name, v in (("a", poi.a), ("b", poi.b)):
+        if not v or len(v) != 3 or not all(math.isfinite(float(c)) for c in v):
+            raise HTTPException(400, f"Landmark point {name.upper()} must be three numbers [x, y, z].")
+        pts.append([round(float(c), 3) for c in v])
+    try:
+        bb = json.loads((d / "scene.json").read_text())["bounds"]
+        lo, hi = bb["min"], bb["max"]
+    except (OSError, KeyError, ValueError):
+        lo = hi = None
+    if lo and hi:
+        for name, p in zip("AB", pts):
+            if any(p[i] < lo[i] - SCAN_MARGIN or p[i] > hi[i] + SCAN_MARGIN for i in range(3)):
+                raise HTTPException(400, f"Landmark point {name} is outside the scan.")
+    span = math.hypot(pts[1][0] - pts[0][0], pts[1][2] - pts[0][2])
+    if not LANDMARK_SPAN[0] <= span <= LANDMARK_SPAN[1]:
+        raise HTTPException(400, f"A and B must be {LANDMARK_SPAN[0]} to {LANDMARK_SPAN[1]:g} m apart, they are {span:.2f} m.")
+    out = {"kind": "landmark", "a": pts[0], "b": pts[1], "hint": (poi.hint or "").strip()[:120] or None}
+    if poi.photo:
+        head = "data:image/jpeg;base64,"
+        if not poi.photo.startswith(head) or len(poi.photo) > MAX_PHOTO:
+            raise HTTPException(400, "The photo must be a JPEG data URL under 120 KB.")
+        try:
+            raw = base64.b64decode(poi.photo[len(head):], validate=True)
+        except ValueError:
+            raise HTTPException(400, "The photo isn't valid base64.") from None
+        if raw[:3] != b"\xff\xd8\xff":
+            raise HTTPException(400, "The photo isn't a JPEG.")
+        out["photo"] = poi.photo
+    return {k: v for k, v in out.items() if v is not None}, [round((pts[0][i] + pts[1][i]) / 2, 3) for i in range(3)]
 
 
 def auto_pois(d: Path) -> list[dict]:
@@ -543,8 +589,9 @@ def put_poi(job_id: str, poi: Poi):
     name = poi.name.strip()[:60]
     zone = poi.kind == "zone" or poi.polygon is not None
     anchor = poi.kind == "anchor" and not zone
-    if poi.kind not in (None, "", "place", "zone", "anchor"):
-        raise HTTPException(400, "kind must be \"zone\", \"anchor\" or left out.")
+    landmark = poi.kind == "landmark" and not zone
+    if poi.kind not in (None, "", "place", "zone", "anchor", "landmark"):
+        raise HTTPException(400, "kind must be \"zone\", \"anchor\", \"landmark\" or left out.")
     if not name:
         raise HTTPException(400, "A place needs a name.")
     extra = {}
@@ -560,6 +607,8 @@ def put_poi(job_id: str, poi: Poi):
             lx, lz = poi.pos[0], poi.pos[2]           # the client's label point, when it is inside
         extra = {"kind": "zone", "polygon": poly}
         pos = [lx, 0.0, lz]
+    elif landmark:
+        extra, pos = clean_landmark(d, poi)
     else:
         if not poi.pos or len(poi.pos) != 3:
             raise HTTPException(400, "A place needs a name and a position.")
@@ -574,11 +623,13 @@ def put_poi(job_id: str, poi: Poi):
         pois = load_pois(d)
         old = next((p for p in pois if p["id"] == poi.id), None) if poi.id else None
         base = {k: v for k, v in (old or {}).items() if k not in ("kind", "polygon", "object", "yaw")} if zone \
-            else {k: v for k, v in (old or {}).items() if k not in ("kind", "polygon", "yaw")}
+            else {k: v for k, v in (old or {}).items() if k not in ("kind", "polygon", "yaw", "a", "b", "hint", "photo")}
         new = {**base, "id": poi.id or uuid.uuid4().hex[:8], "name": name,
                "category": re.sub(r"[^a-z]", "", poi.category.lower())[:20] or "other",
                "aliases": [a.strip()[:40] for a in poi.aliases if a.strip()][:10],
                "pos": [round(float(v), 3) for v in pos], **extra}
+        if poi.object and not zone:
+            new["object"] = True
         if poi.source in ("ai", "manual"):
             new["source"] = poi.source
         pois = [new if p is old else p for p in pois] if old else pois + [new]
