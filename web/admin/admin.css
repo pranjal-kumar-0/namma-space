@@ -128,3 +128,22 @@ dialog .row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 16
 #toast.err { background: #991b1b; }
 #toast.show { transform: translate(-50%, 0); opacity: 1; visibility: visible; }
 @media (max-width: 700px) { main { padding: 12px; } header.bar { padding: 0 12px; } .drop { flex-direction: column; align-items: stretch; } }
+
+/* place on map dialog */
+dialog.mapdlg { width: 100vw; max-width: none; height: 100vh; max-height: none; margin: 0; padding: 0; border: 0; border-radius: 0; overflow: hidden; }
+.md-map, .mapdlg .md-map.maplibregl-map { position: absolute; inset: 0; }   /* maplibre sets position: relative on its container */
+.md-top { position: absolute; top: 16px; left: 16px; width: min(420px, calc(100vw - 32px)); z-index: 3; padding: 12px; display: grid; gap: 8px; }
+.md-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.md-h b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.md-res { list-style: none; margin: 0; padding: 4px; max-height: 40vh; overflow-y: auto; border-top: 1px solid var(--border); }
+.md-res button { width: 100%; text-align: left; border: 0; background: none; padding: 8px; border-radius: var(--r-sm); font-size: 13px; }
+.md-res button:hover { background: var(--hover); }
+.md-none { padding: 8px; color: var(--text-2); font-size: 13px; }
+.md-ctl { position: absolute; right: 16px; bottom: 16px; width: min(320px, calc(100vw - 32px)); z-index: 3; padding: 16px; display: grid; gap: 12px; }
+.md-ctl label { display: grid; gap: 6px; font-weight: 500; font-size: 13px; }
+.md-ctl output { float: right; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.md-ctl input[type=range] { width: 100%; accent-color: var(--accent); }
+.md-hint { margin: 0; color: var(--text-2); font-size: 13px; }
+.md-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+.md-btns .btn { flex: 1; }
+@media (max-width: 700px) { .md-ctl { left: 16px; right: 16px; width: auto; bottom: 28px; } }

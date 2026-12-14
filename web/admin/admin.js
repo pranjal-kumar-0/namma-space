@@ -125,7 +125,7 @@ function renderTable() {
   document.getElementById('scanCount').textContent = jobs.length ? `${jobs.length} scan${jobs.length > 1 ? 's' : ''}, ${jobs.filter((j) => j.published).length} published` : '';
   if (!jobs.length) { box.innerHTML = '<div class="empty"><b>No scans yet</b>Upload a Polycam .glb or a phone video above.</div>'; return; }
   const open = new Set([...box.querySelectorAll('details[open]')].map((d) => d.dataset.id));
-  box.innerHTML = `<table><thead><tr><th>Name</th><th>Status</th><th>Model, full / lite</th><th>Places</th><th>Published</th><th>Default</th><th></th></tr></thead><tbody>${jobs.map(row).join('')}</tbody></table>`;
+  box.innerHTML = `<table><thead><tr><th>Name</th><th>Status</th><th>Model, full / lite / tiny</th><th>Map</th><th>Places</th><th>Published</th><th>Default</th><th></th></tr></thead><tbody>${jobs.map(row).join('')}</tbody></table>`;
   box.querySelectorAll('details').forEach((d) => { if (open.has(d.dataset.id)) d.open = true; });
 }
 function row(j) {
@@ -135,22 +135,27 @@ function row(j) {
   else if (j.status === 'error') status = `<span class="pill fail">Failed</span><span class="sub">${esc(j.error || '')}</span>`;
   else if (j.status === 'queued') status = `<span class="pill run">Queued${j.queue_position > 1 ? `, ${j.queue_position - 1} ahead` : ''}</span>`;
   else status = `<span class="pill run">${Math.round(fraction(j) * 100)}%</span><span class="sub">${esc(STAGES[j.stage]?.[0] || '')}</span>`;
-  const sizes = j.sizes?.full != null ? `${mb(j.sizes.full)} / ${j.sizes.lite != null ? mb(j.sizes.lite) : 'no lite'}` : 'point cloud';
+  const kb = (b) => (b == null ? 'none' : `${Math.round(b / 1000)} KB`);
+  const sizes = j.sizes?.full != null ? `${mb(j.sizes.full)} / ${j.sizes.lite != null ? mb(j.sizes.lite) : 'no lite'} / ${kb(j.sizes.tiny)}` : 'point cloud';
+  const onMap = done ? `<span class="pill ${j.geo ? 'live' : ''}">${j.geo ? 'On map' : 'Not placed'}</span>` : '';
   const places = done && j.places != null ? `${j.places} place${j.places === 1 ? '' : 's'}, ${j.zones} zone${j.zones === 1 ? '' : 's'}` : '';
   const name = editingName === j.id ? '' : `<button data-act="rename" data-id="${id}" title="Rename">${esc(j.name)}</button>`;
   return `<tr data-id="${id}"><td class="name"><div class="nm">${name}</div><span class="sub">${when(j.created)}</span></td>
-    <td>${status}</td><td class="num">${sizes}</td><td class="num">${places}</td>
+    <td>${status}</td><td class="num">${sizes}</td><td>${onMap}</td><td class="num">${places}</td>
     <td><input class="switch" type="checkbox" data-act="publish" data-id="${id}" aria-label="Published" ${j.published ? 'checked' : ''} ${done && !(isDef && j.published) ? '' : 'disabled'}
       ${isDef ? 'title="The default scan stays published"' : ''}></td>
     <td><input type="radio" name="def" data-act="default" data-id="${id}" aria-label="Default scan" ${isDef ? 'checked' : ''} ${done && j.published ? '' : 'disabled'}
       ${done && !j.published ? 'title="Publish it first"' : ''}></td>
     <td><div class="acts">${done ? `<a class="btn sm" href="${editUrl(j.id)}">Open editor</a>
+      <button class="btn sm" data-act="place" data-id="${id}">Place on map</button>
       <a class="btn ghost sm" href="/?scan=${enc(j.id)}" target="_blank" rel="noopener" ${j.published ? '' : 'hidden'}>View public</a>
       <details class="more" data-id="${id}"><summary class="btn ghost sm" aria-label="More actions">More</summary><div class="menu">
         <a href="${editUrl(j.id, true)}">Open editor and auto-label</a>
-        <a href="/markers.html?scan=${enc(j.id)}" target="_blank" rel="noopener">Print AR markers</a><hr>
+        <a href="/markers.html?scan=${enc(j.id)}" target="_blank" rel="noopener">Print AR markers</a>
+        <button data-act="place" data-id="${id}">Place on map</button><hr>
         <button data-act="nav" data-id="${id}">Rebuild nav</button>
-        <button data-act="lite" data-id="${id}">Build lite model</button><hr>
+        <button data-act="lite" data-id="${id}">Build lite model</button>
+        <button data-act="tiny" data-id="${id}">Build tiny model</button><hr>
         <button class="danger" data-act="delete" data-id="${id}" ${isDef ? 'disabled title="Make another scan the default first"' : ''}>Delete…</button></div></details>`
     : (j.status === 'error' ? `<button class="btn sm danger" data-act="delete" data-id="${id}">Delete</button>` : '')}</div></td></tr>`;
 }
@@ -164,6 +169,8 @@ async function onTable(e) {
     if (b.dataset.act === 'rename') return startRename(b, j);
     if (b.dataset.act === 'nav') { toast('Rebuilding the walkable map…'); const r = await api(`/api/admin/scans/${enc(id)}/rebuild-nav`, { method: 'POST' }); toast(`Walkable map rebuilt, ${r.walkable_m2} m²`); }
     if (b.dataset.act === 'lite') { toast('Building the lite model. This can take a minute.'); await api(`/api/admin/scans/${enc(id)}/compress`, { method: 'POST' }); toast('Lite model ready'); await refresh(); }
+    if (b.dataset.act === 'tiny') { toast('Building the tiny map model…'); await api(`/api/admin/scans/${enc(id)}/compress?tiny_only=1`, { method: 'POST' }); toast('Tiny model ready'); await refresh(); }
+    if (b.dataset.act === 'place') { const m = await import('/admin/placemap.js'); return m.placeOnMap({ job: j, api, json, toast, onSaved: refresh }); }
     if (b.dataset.act === 'delete') return confirmDelete(j);
   } catch (err) { toast(err.message, true); }
 }
