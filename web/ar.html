@@ -93,6 +93,25 @@
   .notice b { display: block; font-weight: 600; }
   .notice span { color: var(--text-2); font-size: 13px; }
 
+  /* start options: landmark cards and the QR marker */
+  .lede { margin: -2px 0 8px; color: var(--text-2); font-size: 13px; }
+  .start { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 72px; margin-top: 8px; padding: 10px 12px 10px 10px; text-align: left;
+    border: 1px solid var(--border-2); border-radius: var(--r-md); background: #fff; }
+  .start:first-child { margin-top: 0; }
+  .start:hover { background: var(--subtle); }
+  .start .t { flex: 1; min-width: 0; display: grid; }
+  .start .t b { font-weight: 600; font-size: 15px; }
+  .start .t span { color: var(--text-2); font-size: 13px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .start .thumb { width: 80px; height: 60px; border-radius: 10px; object-fit: cover; background: var(--subtle); border: 1px solid var(--border); flex: none; }
+  .start .tick { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--border-2); flex: none; }
+  .start.on { border-color: var(--accent); background: var(--accent-soft); box-shadow: 0 0 0 1px var(--accent); }
+  .start.on .tick { border-color: var(--accent); background: radial-gradient(circle, #fff 0 32%, var(--accent) 36%); }
+  .opt { margin-top: 8px; } .opt:first-child { margin-top: 0; }
+  .legacy .start { pointer-events: none; } .legacy .start .tick { display: none; }
+  .legacy .start { border: 0; padding: 0; min-height: 0; }
+  #starts:empty { display: none; }
+  .foot .ghost { height: 44px; }
+
   /* camera scan of a marker */
   #scan { position: absolute; inset: 0; background: #0f172a; display: grid; }
   #scan video { width: 100%; height: 100%; object-fit: cover; }
@@ -118,6 +137,55 @@
   #liveBar { position: absolute; left: 12px; right: 12px; bottom: max(16px, env(safe-area-inset-bottom)); max-width: 520px; margin: 0 auto;
     display: flex; gap: 8px; }
   #liveBar .btn { flex: 1; height: 48px; }
+  /* landmark calibration: aim ring, one step at a time in a bottom sheet */
+  #tap { position: absolute; inset: 0; }
+  body[data-sim] #tap { pointer-events: none; }
+  #aim { position: absolute; left: 50%; top: 50%; width: 36px; height: 36px; margin: -18px 0 0 -18px; pointer-events: none !important; opacity: .9; }
+  #aim::before, #aim::after { content: ''; position: absolute; background: #fff; border-radius: 2px; box-shadow: 0 0 0 1px rgba(15, 23, 42, .35); }
+  #aim::before { left: 17px; top: 6px; width: 2px; height: 24px; } #aim::after { top: 17px; left: 6px; height: 2px; width: 24px; }
+  #cal, #sheet { position: absolute; left: 12px; right: 12px; bottom: max(12px, env(safe-area-inset-bottom)); max-width: 520px; margin: 0 auto; padding: 14px 16px 16px;
+    display: grid; gap: 10px; }
+  .cal-head { display: flex; align-items: center; justify-content: space-between; min-height: 28px; }
+  .cal-head b { font-size: 17px; font-weight: 600; }
+  .pill { font-size: 12px; font-weight: 600; color: var(--accent); background: var(--accent-soft); padding: 4px 10px; border-radius: 999px; }
+  .ib { width: 44px; height: 44px; margin: -8px -10px -8px 0; display: grid; place-items: center; border: 0; border-radius: 50%; background: none; color: var(--text-2); }
+  .ib:hover { background: var(--hover); } .ib svg { width: 22px; height: 22px; }
+  #calTitle { margin: 0; font-size: 22px; line-height: 1.2; letter-spacing: -.015em; font-weight: 650; }
+  #calSub { margin: 0; font-size: 16px; line-height: 1.4; color: var(--text-2); }
+  #cal.bad #calTitle { color: #b42318; }
+  .cal-head .hs { display: flex; align-items: center; gap: 4px; }
+  #calPeek { height: 40px; padding: 0 10px; font-size: 14px; color: var(--accent); font-weight: 600; }
+  #calPeek svg { width: 20px; height: 20px; }
+  .cal-body { display: grid; grid-template-columns: 168px 1fr; gap: 12px; align-items: start; }
+  .cal-text { display: grid; gap: 6px; min-width: 0; }
+  #calImg { width: 168px; height: 126px; object-fit: cover; border-radius: 12px; background: var(--subtle); border: 1px solid var(--border); }
+  #cal.nophoto .cal-body { grid-template-columns: 1fr; } #cal.nophoto #calImg { display: none; }
+  #cal.big .cal-body { grid-template-columns: 1fr; } #cal.big #calImg { width: 100%; height: auto; aspect-ratio: 4 / 3; max-height: 38vh; object-fit: contain; }
+  #cal.big .cal-text { order: -1; }
+  .cal-acts { display: flex; gap: 8px; }
+  .cal-acts .btn { height: 56px; font-size: 17px; }
+  .cal-acts .btn.alt { width: auto; flex: none; padding: 0 16px; }
+  .cal-acts .btn { white-space: nowrap; } .cal-acts.tight .btn.alt { padding: 0; width: 56px; } .cal-acts.tight #calUndoT { display: none; }
+  .cal-acts #calMain, .cal-acts #calAlt { flex: 1; width: auto; }
+  #nudge { display: flex; gap: 16px; align-items: flex-start; justify-content: space-between; }
+  #nudge .lab { font-size: 12px; font-weight: 600; color: var(--text-2); }
+  .turn { display: grid; gap: 8px; flex: 1; }
+  .pad { display: grid; grid-template-columns: repeat(3, 56px); grid-template-rows: auto 56px 56px; gap: 6px; }
+  .pad .lab { grid-column: 1 / -1; }
+  .nb { width: 100%; height: 56px; display: flex; align-items: center; justify-content: center; gap: 8px; font-weight: 600; font-size: 15px; color: var(--text); border: 1px solid var(--border-2); border-radius: 14px; background: #fff; box-shadow: var(--shadow-sm);
+    touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+  .nb:active { background: var(--accent-soft); border-color: var(--accent); }
+  .nb svg { width: 26px; height: 26px; color: var(--accent); } .nb svg.flip { transform: scaleX(-1); }
+  .pad [data-nudge=f] { grid-column: 2; grid-row: 2; } .pad [data-nudge=l] { grid-column: 1; grid-row: 3; }
+  .pad [data-nudge=b] { grid-column: 2; grid-row: 3; } .pad [data-nudge=r] { grid-column: 3; grid-row: 3; }
+  #sheetBody { display: grid; gap: 4px; margin: 0 -16px -8px; max-height: 52vh; overflow-y: auto; }
+  #sheetBody .row, #sheetBody .sw { min-height: 56px; }
+  .sw { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 8px 16px; border: 0; background: none; text-align: left; font-weight: 500; }
+  .sw .knob { width: 46px; height: 28px; border-radius: 999px; background: #cbd5e1; position: relative; flex: none; transition: background .15s; }
+  .sw .knob::after { content: ''; position: absolute; left: 3px; top: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: var(--shadow-sm); transition: transform .15s; }
+  .sw[aria-checked=true] .knob { background: var(--accent); } .sw[aria-checked=true] .knob::after { transform: translateX(18px); }
+  #sheetBody .row .thumb { width: 56px; height: 42px; border-radius: 8px; object-fit: cover; border: 1px solid var(--border); flex: none; }
+  #sheetBody .row .pn small { display: block; font-weight: 400; color: var(--text-2); font-size: 12px; }
   #arrived { position: absolute; left: 12px; right: 12px; bottom: max(16px, env(safe-area-inset-bottom)); max-width: 520px; margin: 0 auto; padding: 20px;
     text-align: center; display: grid; gap: 4px; justify-items: center; }
   #arrived .chip { width: 52px; height: 52px; margin-bottom: 6px; } #arrived .chip svg { width: 32px; height: 32px; }
@@ -164,12 +232,16 @@
         <div><b>AR needs Android Chrome</b><span>This browser can’t show AR. You can still get the route on a map with a compass arrow. For AR, open this page in Chrome on an Android phone.</span></div>
       </div>
 
-      <div class="card float" id="fromCard">
-        <h2>Where you are</h2>
-        <div class="line"><span class="chip lg" id="fromChip" style="--c:#2563eb"></span>
-          <div class="t"><b id="fromName">No marker yet</b><span id="fromSub">Scan the marker you are standing at</span></div></div>
-        <div class="acts"><button class="btn" id="scanBtn"><i data-icon="qrL"></i>Scan marker</button>
-          <select class="input" id="anchorSel" aria-label="Choose a marker"></select></div>
+      <div class="card float" id="fromCard" hidden>
+        <h2 id="fromH">Where are you?</h2>
+        <p class="lede" id="fromLede">Stand next to one of these. Trailo lines the map up with what you see.</p>
+        <div id="starts"></div>
+        <div class="opt" id="qrOpt">
+          <button class="start" id="qrHead" type="button"><span class="chip lg" id="fromChip" style="--c:#2563eb"></span>
+            <span class="t"><b id="fromName">No marker yet</b><span id="fromSub">Scan the marker you are standing at</span></span><span class="tick"></span></button>
+          <div class="acts" id="qrActs"><button class="btn" id="scanBtn"><i data-icon="qrL"></i>Scan marker</button>
+            <select class="input" id="anchorSel" aria-label="Choose a marker"></select></div>
+        </div>
       </div>
 
       <div class="card float" id="toCard">
@@ -179,8 +251,9 @@
       </div>
     </div>
     <div class="foot"><div class="float">
-      <button class="btn primary lg" id="startBtn" disabled><i data-icon="go"></i><span id="startLabel">Start AR</span></button>
-      <p id="startHint">Stand at the marker and point the phone straight at it, then tap Start AR.</p>
+      <button class="btn primary lg" id="startBtn" disabled><span id="startIc" style="display:contents"></span><span id="startLabel">Start AR</span></button>
+      <button class="btn ghost" id="backBtn" hidden>Back</button>
+      <p id="startHint">Choose where you want to go.</p>
     </div></div>
   </section>
 
@@ -192,9 +265,37 @@
   </section>
 
   <section id="live" hidden>
+    <div id="tap" aria-hidden="true"></div>
+    <div id="aim" hidden aria-hidden="true"></div>
     <div id="nav" class="float"><div id="arrow" class="arrow"></div><div class="t"><div id="navMain"></div><div id="navSub" class="num"></div></div></div>
     <div id="status" class="float" hidden></div>
-    <div id="liveBar"><button class="btn" id="recalBtn"><i data-icon="qrL"></i>Recalibrate</button><button class="btn" id="endBtn"><i data-icon="exit"></i>End</button></div>
+    <div id="liveBar"><button class="btn" id="menuBtn"><i data-icon="settingsL"></i>Menu</button><button class="btn" id="endBtn"><i data-icon="exit"></i>End</button></div>
+
+    <div id="cal" class="float" hidden>
+      <div class="cal-head"><span id="calStep" class="pill"></span>
+        <span class="hs"><button class="btn ghost" id="calPeek" type="button"><i data-icon="eyeL"></i><span id="calPeekT">Hide picture</span></button>
+          <button class="ib" id="calClose" aria-label="Cancel calibration"><i data-icon="xs"></i></button></span></div>
+      <div class="cal-body">
+        <img id="calImg" alt="The landmark with points A and B marked. Tap to enlarge.">
+        <div class="cal-text"><h2 id="calTitle"></h2><p id="calSub"></p></div>
+      </div>
+      <div id="nudge" hidden>
+        <div class="turn"><span class="lab">Turn 1 degree</span>
+          <button class="nb" data-nudge="rot-" aria-label="Turn left 1 degree"><i data-icon="resetL" class="flip"></i><span>Left</span></button>
+          <button class="nb" data-nudge="rot+" aria-label="Turn right 1 degree"><i data-icon="resetL"></i><span>Right</span></button></div>
+        <div class="pad"><span class="lab">Move 5 cm</span>
+          <button class="nb" data-nudge="f" aria-label="Move forward"><i data-icon="straight"></i></button>
+          <button class="nb" data-nudge="l" aria-label="Move left"><i data-icon="left"></i></button>
+          <button class="nb" data-nudge="b" aria-label="Move back"><i data-icon="down"></i></button>
+          <button class="nb" data-nudge="r" aria-label="Move right"><i data-icon="right"></i></button></div>
+      </div>
+      <div class="cal-acts"><button class="btn lg alt" id="calUndo" aria-label="Undo"><i data-icon="undo"></i><span id="calUndoT">Undo</span></button><button class="btn lg" id="calAlt" hidden>Adjust</button><button class="btn primary lg" id="calMain">Set A</button></div>
+    </div>
+
+    <div id="sheet" class="float" hidden>
+      <div class="cal-head"><b id="sheetT">Menu</b><button class="ib" id="sheetX" aria-label="Close"><i data-icon="xs"></i></button></div>
+      <div id="sheetBody"></div>
+    </div>
     <div id="arrived" class="float" hidden><span class="chip" style="--c:#16a34a" id="okChip"></span><h2>You have arrived</h2><p id="arrivedName"></p><button class="btn primary" id="doneBtn">Done</button></div>
   </section>
 
