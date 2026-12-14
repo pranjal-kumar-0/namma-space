@@ -1,6 +1,7 @@
 """Where a scan sits on the world map, and its outline for the map page.
 
-Convention (the same one web/map.js and the admin dialog use): geo = {lat, lng, heading_deg, scale}. (lat, lng) is
+Convention (the same one web/map.js and the admin dialog use): geo = {lat, lng, heading_deg, scale, altitude_m}.
+altitude_m lifts the scan's floor above the ground (an upper storey), 0 when left out. (lat, lng) is
 the scan frame's origin (x = 0, z = 0). heading_deg is the compass bearing, clockwise from north, that the scan's
 -z axis points to. At heading 0, -z is north and +x is east, so the default room appears upright on the map.
 A scan point (x, z) in metres, with h = heading in radians, is at
@@ -26,9 +27,10 @@ def clean_geo(g) -> dict:
     try:
         lat, lng, hd = float(g["lat"]), float(g["lng"]), float(g.get("heading_deg", 0))
         sc = float(g.get("scale", 1))
+        alt = float(g.get("altitude_m", 0) or 0)
     except (KeyError, TypeError, ValueError):
         raise ValueError("geo needs numeric lat, lng and heading_deg") from None
-    if not all(math.isfinite(v) for v in (lat, lng, hd, sc)):
+    if not all(math.isfinite(v) for v in (lat, lng, hd, sc, alt)):
         raise ValueError("geo values must be finite numbers")
     if not -90 <= lat <= 90:
         raise ValueError("lat must be between -90 and 90")
@@ -38,7 +40,10 @@ def clean_geo(g) -> dict:
         raise ValueError("heading_deg must be between 0 and 360")
     if not 0.1 <= sc <= 10:
         raise ValueError("scale must be between 0.1 and 10")
-    return {"lat": round(lat, 7), "lng": round(lng, 7), "heading_deg": round(hd, 2), "scale": round(sc, 4)}
+    if not -50 <= alt <= 500:
+        raise ValueError("altitude_m must be between -50 and 500")
+    return {"lat": round(lat, 7), "lng": round(lng, 7), "heading_deg": round(hd, 2), "scale": round(sc, 4),
+            "altitude_m": round(alt, 2)}
 
 
 def scan_to_en(x: float, z: float, heading_deg: float, scale: float = 1.0) -> tuple[float, float]:

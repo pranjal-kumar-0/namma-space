@@ -192,7 +192,7 @@ export class TinyModels {
         self.renderer.resetState();
         const fade = Math.min(1, (map.getZoom() - self.minZoom) / 1.2);
         for (const it of vis) {
-          const g = it.place.geo, mc = window.maplibregl.MercatorCoordinate.fromLngLat([g.lng, g.lat], 0);
+          const g = it.place.geo, mc = window.maplibregl.MercatorCoordinate.fromLngLat([g.lng, g.lat], g.altitude_m || 0);   // lifted for an upper floor
           const s = mc.meterInMercatorCoordinateUnits() * (g.scale || 1), h = rad(g.heading_deg || 0), c = Math.cos(h) * s, sn = Math.sin(h) * s;
           // scan (x, y up, z) -> mercator (x east, y south, z up): see the convention at the top of this file
           self.L.set(c, 0, -sn, mc.x,  sn, 0, c, mc.y,  0, s, 0, mc.z,  0, 0, 0, 1);

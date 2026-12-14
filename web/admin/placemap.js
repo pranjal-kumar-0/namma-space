@@ -3,7 +3,8 @@
 import { loadMapLibre, createMap, TinyModels, footprintRing } from '/mapcore.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const DEFAULT = { lat: 19.133, lng: 72.913, heading_deg: 0, scale: 1 };
+const DEFAULT = { lat: 19.133, lng: 72.913, heading_deg: 0, scale: 1, altitude_m: 0 };
+const FLOOR_M = 3.5;                     // one storey, for the floor up / down buttons
 
 // opts: {job, api, json, toast, onSaved}
 export async function placeOnMap({ job, api, json, toast, onSaved }) {
@@ -22,6 +23,9 @@ export async function placeOnMap({ job, api, json, toast, onSaved }) {
       <label>Rotation <output id="mdHdOut"></output><input type="range" id="mdHd" min="0" max="360" step="0.5"></label>
       <div class="md-btns"><button class="btn sm" data-d="-15" type="button">-15°</button><button class="btn sm" data-d="-1" type="button">-1°</button>
         <button class="btn sm" data-d="1" type="button">+1°</button><button class="btn sm" data-d="15" type="button">+15°</button></div>
+      <label>Height above ground <output id="mdAltOut"></output><input type="range" id="mdAlt" min="0" max="120" step="0.5"></label>
+      <div class="md-btns"><button class="btn sm" data-f="-1" type="button">Floor down</button><button class="btn sm" data-f="1" type="button">Floor up</button>
+        <input class="input md-alt" id="mdAltN" type="number" min="0" max="500" step="0.5" aria-label="Height above ground in metres"></div>
       <label>Model preview <output id="mdOpOut"></output><input type="range" id="mdOp" min="0" max="100" step="5" value="80"></label>
       <p class="err" id="mdErr" role="alert"></p>
       <div class="md-btns"><button class="btn primary" id="mdSave" type="button">Save position</button>
@@ -37,7 +41,7 @@ export async function placeOnMap({ job, api, json, toast, onSaved }) {
 
   const info = await api(`/api/admin/scans/${encodeURIComponent(job.id)}/footprint`).catch(() => ({ footprint: [], tiny: null, model: {} }));
   const geo = { ...DEFAULT, ...(job.geo || {}) };
-  map = createMap($('mdMap'), { center: [geo.lng, geo.lat], zoom: job.geo ? 19 : 12, pitch: 0 });
+  map = createMap($('mdMap'), { center: [geo.lng, geo.lat], zoom: job.geo ? 19 : 12, pitch: geo.altitude_m > 0 ? 55 : 0 });
   map.addControl(new window.maplibregl.NavigationControl(), 'bottom-left');
   const marker = new window.maplibregl.Marker({ draggable: true, color: '#2563eb' }).setLngLat([geo.lng, geo.lat]).addTo(map);
   const tiny = new TinyModels(map, { minZoom: 14, opacity: 0.8 });
@@ -47,6 +51,9 @@ export async function placeOnMap({ job, api, json, toast, onSaved }) {
     map.getSource?.('fp')?.setData(fc());
     tiny.setPlaces(info.tiny ? [{ id: job.id, geo: { ...geo }, tiny: info.tiny, model: info.model }] : []);
     $('mdHd').value = geo.heading_deg; $('mdHdOut').textContent = `${geo.heading_deg.toFixed(1)}°`;
+    const a = geo.altitude_m || 0, fl = Math.round(a / FLOOR_M);
+    $('mdAlt').value = Math.min(120, a); $('mdAltN').value = a;
+    $('mdAltOut').textContent = a < 0.25 ? 'Ground' : `${a.toFixed(1)} m${fl >= 1 && Math.abs(a - fl * FLOOR_M) < 0.3 ? `, floor ${fl}` : ''}`;
   };
   map.onStyle(() => {
     if (map.getSource('fp')) return;
@@ -59,6 +66,14 @@ export async function placeOnMap({ job, api, json, toast, onSaved }) {
   const setHeading = (h) => { geo.heading_deg = ((h % 360) + 360) % 360; sync(); };
   $('mdHd').oninput = (e) => setHeading(+e.target.value);
   dlg.querySelectorAll('[data-d]').forEach((b) => { b.onclick = () => setHeading(geo.heading_deg + +b.dataset.d); });
+  const setAlt = (v) => {
+    geo.altitude_m = Math.max(0, Math.min(500, Math.round((+v || 0) * 2) / 2));
+    if (geo.altitude_m > 0 && map.getPitch() < 30) map.easeTo({ pitch: 55, duration: 600 });   // tilt so the height shows
+    sync();
+  };
+  $('mdAlt').oninput = (e) => setAlt(e.target.value);
+  $('mdAltN').onchange = (e) => setAlt(e.target.value);
+  dlg.querySelectorAll('[data-f]').forEach((b) => { b.onclick = () => setAlt(Math.round(((geo.altitude_m || 0) + +b.dataset.f * FLOOR_M) / FLOOR_M) * FLOOR_M); });
   $('mdOp').oninput = (e) => { tiny.setOpacity(+e.target.value / 100); $('mdOpOut').textContent = `${e.target.value}%`; };
   $('mdOpOut').textContent = '80%';
   if (!info.tiny) { $('mdOp').disabled = true; $('mdOpOut').textContent = 'no tiny model yet'; }
@@ -104,6 +119,6 @@ export async function placeOnMap({ job, api, json, toast, onSaved }) {
     $('mdErr').textContent = '';
     try { await api(`/api/admin/scans/${encodeURIComponent(job.id)}`, json('PATCH', body)); toast(msg); dlg.close(); onSaved?.(); } catch (e) { $('mdErr').textContent = e.message; }
   };
-  $('mdSave').onclick = () => save({ geo: { lat: +geo.lat.toFixed(7), lng: +geo.lng.toFixed(7), heading_deg: +geo.heading_deg.toFixed(2), scale: geo.scale || 1 } }, 'Position saved');
+  $('mdSave').onclick = () => save({ geo: { lat: +geo.lat.toFixed(7), lng: +geo.lng.toFixed(7), heading_deg: +geo.heading_deg.toFixed(2), scale: geo.scale || 1, altitude_m: geo.altitude_m || 0 } }, 'Position saved');
   $('mdRemove').onclick = () => save({ geo: null }, 'Removed from the map');
 }

@@ -19,8 +19,15 @@ from roomkit import geo  # noqa: E402
 
 
 def test_validation():
+    up = geo.clean_geo({"lat": 19.1334, "lng": 72.9133, "heading_deg": 30, "altitude_m": 10.5})
+    assert up["altitude_m"] == 10.5, up
+    try:
+        geo.clean_geo({"lat": 19.1334, "lng": 72.9133, "altitude_m": 900})
+        raise AssertionError("altitude 900 accepted")
+    except ValueError:
+        pass
     ok = geo.clean_geo({"lat": 19.1334, "lng": 72.9133, "heading_deg": 30})
-    assert ok == {"lat": 19.1334, "lng": 72.9133, "heading_deg": 30.0, "scale": 1.0}, ok
+    assert ok == {"lat": 19.1334, "lng": 72.9133, "heading_deg": 30.0, "scale": 1.0, "altitude_m": 0.0}, ok
     for bad in [{"lat": 91, "lng": 0, "heading_deg": 0}, {"lat": 0, "lng": -181, "heading_deg": 0},
                 {"lat": 0, "lng": 0, "heading_deg": 361}, {"lat": 0, "lng": 0, "heading_deg": -1},
                 {"lat": "x", "lng": 0, "heading_deg": 0}, {"lng": 0, "heading_deg": 0},

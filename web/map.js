@@ -67,7 +67,7 @@ function showCard(p) {
   v.innerHTML = `<div class="card-h"><button class="ib" id="back" aria-label="Back to the list">${icon('chevUp', 'rot')}</button></div>
     <div class="card-b"><div><h1>${esc(p.name)}</h1><p class="sum">${sumOf(p)}${d != null ? `, ${fmtDist(d)} away` : ''}</p></div>
       <div class="stats"><div class="stat"><b>${p.places_count}</b><span>Places</span></div><div class="stat"><b>${area}</b><span>Floor area</span></div>
-      <div class="stat"><b>${p.geo.heading_deg.toFixed(0)}°</b><span>Heading</span></div></div>
+      <div class="stat"><b>${p.geo.altitude_m > 0.5 ? `${p.geo.altitude_m.toFixed(p.geo.altitude_m < 20 ? 1 : 0)} m` : 'Ground'}</b><span>${p.geo.altitude_m > 0.5 ? 'Above ground' : 'Level'}</span></div></div>
       <div class="acts"><a class="btn primary" href="/?scan=${enc(p.id)}">${icon('preview')}Open 3D map</a>
       <a class="btn" href="/ar.html?scan=${enc(p.id)}">${icon('camL')}Start AR</a></div></div>`;
   v.querySelector('#back').onclick = () => select(null);
@@ -96,7 +96,8 @@ function select(id, fly = true) {
       const m = map.getContainer();
       const padding = mobile() ? { bottom: Math.min(300, m.clientHeight * .4), top: 20 } : { left: 392 + 16 };
       const room = mobile() ? m.clientWidth : m.clientWidth - 408;
-      const zoom = Math.max(17, Math.min(21.5, zoomFor(p.size * 1.15, p.geo.lat, Math.min(room, m.clientHeight), .62)));
+      const lift = Math.log2(1 + (p.geo.altitude_m || 0) / Math.max(10, p.size));   // zoom out a bit so a raised floor stays in view
+      const zoom = Math.max(16.5, Math.min(21.5, zoomFor(p.size * 1.15, p.geo.lat, Math.min(room, m.clientHeight), .62) - lift));
       map.flyTo({ center: p.center, zoom, pitch: 50, bearing: p.geo.heading_deg, duration: 2600, essential: true, padding });
     }
   } else if (fly && places.length) fitAll(true);

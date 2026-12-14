@@ -146,4 +146,5 @@ dialog.mapdlg { width: 100vw; max-width: none; height: 100vh; max-height: none; 
 .md-hint { margin: 0; color: var(--text-2); font-size: 13px; }
 .md-btns { display: flex; gap: 8px; flex-wrap: wrap; }
 .md-btns .btn { flex: 1; }
+.md-btns .md-alt { width: 84px; flex: 0 0 84px; }
 @media (max-width: 700px) { .md-ctl { left: 16px; right: 16px; width: auto; bottom: 28px; } }
