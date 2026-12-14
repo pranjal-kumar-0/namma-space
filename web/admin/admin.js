@@ -101,6 +101,24 @@ function shell() {
   addEventListener('dragover', (e) => e.preventDefault());
   addEventListener('drop', (e) => { e.preventDefault(); depth = 0; drop.classList.remove('over'); if (e.dataTransfer?.files[0]) upload(e.dataTransfer.files[0]); });
   document.getElementById('scans').addEventListener('click', onTable);
+  // the table scrolls sideways, which would clip the More menu: pin an open menu to the viewport instead
+  document.getElementById('scans').addEventListener('toggle', (e) => {
+    const d = e.target;
+    if (!d.matches?.('details.more')) return;
+    const m = d.querySelector('.menu');
+    if (!d.open) { m.style.cssText = ''; return; }
+    document.querySelectorAll('details.more[open]').forEach((o) => { if (o !== d) o.removeAttribute('open'); });
+    const r = d.querySelector('summary').getBoundingClientRect();
+    const h = m.offsetHeight, top0 = 64;                       // keep clear of the sticky header
+    Object.assign(m.style, { position: 'fixed', zIndex: 60, right: `${Math.max(8, innerWidth - r.right)}px`, overflowY: 'auto' });
+    const below = innerHeight - r.bottom - 12, above = r.top - top0 - 4;
+    if (h > below && above > below) Object.assign(m.style, { top: 'auto', bottom: `${innerHeight - r.top + 4}px`, maxHeight: `${above}px` });
+    else Object.assign(m.style, { bottom: 'auto', top: `${r.bottom + 4}px`, maxHeight: `${below}px` });
+  }, true);
+  const closeMenus = () => document.querySelectorAll('details.more[open]').forEach((o) => o.removeAttribute('open'));
+  addEventListener('scroll', closeMenus, true);
+  addEventListener('resize', closeMenus);
+  addEventListener('pointerdown', (e) => { if (!e.target.closest('details.more')) closeMenus(); });
   document.getElementById('scans').addEventListener('change', onTableChange);
 }
 
@@ -147,9 +165,9 @@ function row(j) {
     <td><input type="radio" name="def" data-act="default" data-id="${id}" aria-label="Default scan" ${isDef ? 'checked' : ''} ${done && j.published ? '' : 'disabled'}
       ${done && !j.published ? 'title="Publish it first"' : ''}></td>
     <td><div class="acts">${done ? `<a class="btn sm" href="${editUrl(j.id)}">Open editor</a>
-      <button class="btn sm" data-act="place" data-id="${id}">Place on map</button>
-      <a class="btn ghost sm" href="/?scan=${enc(j.id)}" target="_blank" rel="noopener" ${j.published ? '' : 'hidden'}>View public</a>
       <details class="more" data-id="${id}"><summary class="btn ghost sm" aria-label="More actions">More</summary><div class="menu">
+        <button data-act="rename" data-id="${id}">Rename</button>
+        <a href="/?scan=${enc(j.id)}" target="_blank" rel="noopener" ${j.published ? '' : 'hidden'}>View public</a>
         <a href="${editUrl(j.id, true)}">Open editor and auto-label</a>
         <a href="/markers.html?scan=${enc(j.id)}" target="_blank" rel="noopener">Print AR markers</a>
         <button data-act="place" data-id="${id}">Place on map</button><hr>
@@ -166,7 +184,7 @@ async function onTable(e) {
   const id = b.dataset.id, j = jobs.find((x) => x.id === id);
   b.closest('details')?.removeAttribute('open');
   try {
-    if (b.dataset.act === 'rename') return startRename(b, j);
+    if (b.dataset.act === 'rename') return startRename(b.closest('tr').querySelector('.nm button') || b, j);
     if (b.dataset.act === 'nav') { toast('Rebuilding the walkable map…'); const r = await api(`/api/admin/scans/${enc(id)}/rebuild-nav`, { method: 'POST' }); toast(`Walkable map rebuilt, ${r.walkable_m2} m²`); }
     if (b.dataset.act === 'lite') { toast('Building the lite model. This can take a minute.'); await api(`/api/admin/scans/${enc(id)}/compress`, { method: 'POST' }); toast('Lite model ready'); await refresh(); }
     if (b.dataset.act === 'tiny') { toast('Building the tiny map model…'); await api(`/api/admin/scans/${enc(id)}/compress?tiny_only=1`, { method: 'POST' }); toast('Tiny model ready'); await refresh(); }
