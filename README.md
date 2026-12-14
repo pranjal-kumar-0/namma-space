@@ -109,6 +109,7 @@ web/zones.js       zones: polygon helpers, the tinted floor regions and their na
 web/ppt/           the /ppt pitch deck (index.html, ppt.css, ppt.js, notes.js)
 web/voice.js       voice search phrase parsing, speech recognition and spoken guidance
 web/ar.html, ar.js AR navigation page (WebXR on Android Chrome, 2D fallback, ?sim=1 desktop sim)
+web/landmarks.js, ar_overlay.js  AR landmark editor tool, and the AR reticle, markers and wall overlay
 web/ar_math.js     marker calibration and route maths for AR, no dependencies
 web/markers.html   printable AR markers, one A4 page per anchor
 roomkit/compress.py  model.lite.glb from model.glb (gltf-transform through npx)
@@ -240,6 +241,13 @@ floor plane). Press **Add AR marker** (QR button on the right), click the floor 
 (or press and drag toward the room). Markers show as small pins with a floor arrow, and stay out of search
 unless **Settings, AR navigation, Show AR markers in search** is on. `default_model` has two, Main door and Side door.
 
+**AR landmarks (no printing).** A landmark is a place with `kind: "landmark"`, two floor points `a` and `b` (3 numbers each, 0.3 to 20 m apart),
+an optional `hint` and a `photo` (JPEG data URL under 120 KB). In the viewer press **Add landmark**, click point A then B on a big known
+feature (a door; floor level points work best) and fill in the name; the viewer takes the picture itself. On the phone the visitor picks
+it under "Where are you?" (or `ar.html?scan=<id>&landmark=<id>`), taps the same two points in AR (WebXR hit-test), and the transform is
+solved from the two pairs (`solveTwoPoint` in `ar_math.js`). Wider landmarks give a better heading. Landmarks stay out of search and pins.
+`tests/data/default_model_landmarks.json` is the demo one. Desktop check: `ar.html?sim=1&to=<place>&landmark=<id>&auto=1` (add `&stop=find|a|b|bad|confirm|adjust`).
+
 **Printing.** Settings, **Print AR markers** (or `/markers.html?scan=<id>`) shows one A4 page per marker: a large QR code to
 `/ar.html?scan=<id>&anchor=<anchor id>`, the name, and "tape at chest height, facing the room". Print it and tape it up
 at the spot marked in the viewer, facing the way its arrow points.
@@ -255,6 +263,66 @@ Without WebXR (iPhone, desktop) the page says "AR needs Android Chrome" and show
 **Desktop test.** `/ar.html?scan=default_model&anchor=anchor-main-door&to=windows&sim=1&auto=1` runs the same scene without
 XR: the simulated phone starts at an arbitrary pose, calibrates the same way, and moves with `W A S D`, `Q E` and mouse drag, over
 the lite mesh so you can check the route against the room. `node tests/test_ar_calib.mjs` checks the calibration maths.
+
+## 10. Admin panel and AI auto-label
+
+The site has two faces. Visitors get the viewer at `/`: search, routes, walkthrough, voice, QR and AR, with no edit
+tools and only published scans. You manage everything at `/admin`, behind a password.
+
+### Admin panel
+
+Set `ADMIN_PASSWORD` (and optionally `ADMIN_SECRET`, which signs the session cookie) in the environment or in a `.env`
+file next to `server.py`; copy `.env.example` to start. Without a password every admin endpoint answers 503 and the
+server logs a warning at startup. Sign-in sets an HttpOnly, SameSite=Strict cookie that lasts 7 days (Secure behind
+https), and 10 wrong passwords from one address lock it out for 10 minutes. Every write also needs the header
+`X-Trailo: 1`.
+
+- `/admin`: upload a scan (GLB, zip or video; chunked and resumable), rename scans, publish or unpublish them, pick
+  the default scan, rebuild the walkable map, build the lite model, print AR markers, delete (type the name to
+  confirm). New uploads start as drafts; scans from before the panel count as published.
+- `/admin/edit?scan=<id>`: the viewer in edit mode, with add place, add zone, add AR marker, redraw outline, edit and
+  delete, plus the labels panel on the right.
+- Draft scans return 404 to visitors (their results, places and labels too); published ones keep working for AR and
+  markers. `outputs/site.json` holds the default scan (`default_model` until you change it) and `MAX_UPLOAD_MB`
+  (default 1024) caps uploads.
+
+### AI auto-label
+
+Geometry decides where the rooms are and the model only decides what to call them, so a small or free vision model is
+enough and the outlines stay exact.
+
+1. `roomkit/autolabel.py` splits the walkable grid into rooms. Passages narrower than 1.2 m are doorways and cut
+   rooms apart, wide openings keep a hall in one piece, and regions under 2 m2 are dropped. Each region becomes a valid
+   outline (`approxPolyDP` at 0.1 m) with its area, size, neighbours and doorways.
+2. The editor renders what the model needs from the textured mesh: a top-down plan (long side 1024 px) with each
+   region outlined and numbered, and a few eye-level views (640 px) of the largest regions.
+3. `roomkit/llm.py` sends one chat-completions request with those images, the region table and your label list. The
+   answer names each region from the list (or `null`, or a suggestion for something not on the list) and lists point
+   features seen in the plan, such as doors and stairs.
+4. The server converts pixels to metres, snaps places to the walkable floor within 1.5 m, drops answers under 0.4
+   confidence and anything that duplicates an existing place or zone, and returns **proposals only**.
+5. They appear as dashed ghost zones and hollow pins. Change the label, then Accept or Reject each, or Accept all.
+   Accepted items are saved with `source: "ai"` and are ordinary places from then on.
+
+Edit the label list in the labels panel (each label has a category and an optional hint such as "near the big screen").
+
+The provider is any OpenAI-compatible chat-completions endpoint with image input, called over plain HTTP. Set three
+variables, in `.env` or the environment:
+
+| Service | `LABEL_API_BASE` | `LABEL_MODEL` |
+| --- | --- | --- |
+| Google AI Studio (default, free tier) | `https://generativelanguage.googleapis.com/v1beta/openai` | `gemini-2.5-flash` |
+| Groq (free tier) | `https://api.groq.com/openai/v1` | `qwen/qwen3.8-27b` |
+| OpenRouter | `https://openrouter.ai/api/v1` | any vision model, e.g. `google/gemini-2.5-flash` |
+| OpenAI | `https://api.openai.com/v1` | `gpt-4o-mini` |
+
+`LABEL_API_KEY` holds the key. Groq's free tier allows about 100 requests a day and 8000 tokens a minute, so one
+auto-label is exactly one request and `LABEL_MAX_IMAGES` (default 4) caps the images in it: the top-down plan first,
+then views of the largest regions. The request asks for a JSON schema, falls back to plain `json_object` when the
+service rejects that, and then to prompt-only JSON that is parsed leniently. A rate limit shows the service's wait
+time. `LABEL_PROVIDER=fake` gives deterministic labels with no network, for tests and demos.
+
+Tests: `tests/test_admin.py` (auth, drafts, rate limit) and `tests/test_autolabel.py` (regions, provider, endpoint).
 
 ## Pitch deck
 
