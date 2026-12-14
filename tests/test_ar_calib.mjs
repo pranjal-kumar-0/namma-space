@@ -69,3 +69,61 @@ assert.ok(chev.length >= 13 && chev.length <= 14, `chevron count ${chev.length}`
 // facing +z (yaw 0), a target on -x is to the right, +x to the left
 near(M.turnTo(0, -1, 0), Math.PI / 2); near(M.turnTo(0, 1, 0), -Math.PI / 2); near(M.turnTo(0, 0, 1), 0);
 console.log('ok  AR calibration maths');
+
+// two-point landmark calibration: a known random rigid transform maps map points to XR points; solveTwoPoint recovers it
+{
+  const deg = (r) => Math.abs(M.wrap(r)) * 180 / Math.PI;
+  for (let i = 0; i < 2000; i++) {
+    const truth = { theta: (rnd() - 0.5) * 2 * Math.PI, tx: rnd() * 20 - 10, tz: rnd() * 20 - 10 };
+    const mapA = [rnd() * 20 - 10, 0, rnd() * 20 - 10], w = 0.3 + rnd() * 19, ang = rnd() * 2 * Math.PI;
+    const mapB = [mapA[0] + Math.sin(ang) * w, 0, mapA[2] + Math.cos(ang) * w];
+    const xr = (p) => { const q = M.scanToXr(truth, p[0], p[2]); return [q[0], 0, q[1]]; };
+    const got = M.solveTwoPoint(mapA, mapB, xr(mapA), xr(mapB));
+    assert.ok(deg(got.yaw - truth.theta) < 0.1, 'yaw recovered');
+    assert.ok(Math.hypot(got.tx - truth.tx, got.tz - truth.tz) < 1e-3, 'position recovered');
+    assert.equal(got.theta, got.yaw);
+    // [x, z] pairs work as well, and a third point maps to where the truth puts it
+    const p = [rnd() * 10, rnd() * 10], t = M.xrToScan(truth, ...p), g = M.xrToScan(got, ...p);
+    nearPt(g, t, 1e-3, 'third point');
+    assert.ok(M.solveTwoPoint([mapA[0], mapA[2]], [mapB[0], mapB[2]], [xr(mapA)[0], xr(mapA)[2]], [xr(mapB)[0], xr(mapB)[2]]));
+  }
+  // swapping A and B on one side only turns the heading by half a turn
+  const mA = [1, 0, 1], mB = [2, 0, 1], xA = [5, 0, 5], xB = [5, 0, 6];
+  const ok = M.solveTwoPoint(mA, mB, xA, xB), sw = M.solveTwoPoint(mA, mB, xB, xA);
+  near(deg(ok.yaw - sw.yaw), 180, 1e-6, 'swapped points flip the heading');
+  nearPt(M.xrToScan(ok, 5, 5), [1, 1], 1e-9, 'A lands on A');
+  nearPt(M.xrToScan(ok, 5, 6), [2, 1], 1e-9, 'B lands on B');
+  // degenerate: coincident points on either side
+  assert.equal(M.solveTwoPoint(mA, mB, xA, [5.01, 0, 5]), null);
+  assert.equal(M.solveTwoPoint(mA, mA, xA, xB), null);
+
+  // width check: ok within max(0.3 m, 25 %)
+  const wc = (map, xrd) => M.widthCheck([0, 0, 0], [map, 0, 0], [3, 0, 3], [3 + xrd, 0, 3]);
+  assert.ok(wc(1.42, 1.42).ok); assert.ok(wc(1.42, 1.70).ok); assert.ok(!wc(1.42, 2.10).ok);
+  assert.ok(wc(1.0, 1.29).ok && !wc(1.0, 1.31).ok, 'small widths: 0.3 m floor');
+  assert.ok(wc(10, 12.4).ok && !wc(10, 12.6).ok, 'large widths: 25 %');
+  assert.ok(!wc(10, 7.4).ok && wc(10, 7.6).ok);
+  near(wc(1.42, 2.10).mapDist, 1.42); near(wc(1.42, 2.10).xrDist, 2.10);
+
+  // nudges
+  const cal = { theta: 0.7, tx: 2, tz: -1 }, me = [1.5, -0.5];
+  const r = M.nudgeRotate(cal, me, 0.02);
+  nearPt(M.xrToScan(r, ...me), M.xrToScan(cal, ...me), 1e-12, 'the pivot stays put');
+  near(M.wrap(r.theta - cal.theta), 0.02, 1e-12);
+  const far = M.xrToScan(r, 4, 4), far0 = M.xrToScan(cal, 4, 4);
+  near(Math.hypot(far[0] - far0[0], far[1] - far0[1]), 2 * Math.hypot(2.5, 4.5) * Math.sin(0.01), 1e-9, 'arc length from the pivot');
+  const back = M.nudgeRotate(r, me, -0.02);
+  near(back.theta, cal.theta, 1e-12); near(back.tx, cal.tx, 1e-12); near(back.tz, cal.tz, 1e-12);
+  // move: the overlay slides 5 cm forward along the viewer's heading, 5 cm right, with no turn
+  const h = 1.1, mv = M.nudgeMove(cal, h, 0.05, 0);
+  const s = [3, 2], before = M.scanToXr(cal, ...s), after = M.scanToXr(mv, ...s);
+  const hx = M.wrap(h - cal.theta);                                   // viewer heading in XR space
+  nearPt([after[0] - before[0], after[1] - before[1]], [Math.sin(hx) * 0.05, Math.cos(hx) * 0.05], 1e-12, 'forward');
+  const rt = M.nudgeMove(cal, h, 0, 0.05), a2 = M.scanToXr(rt, ...s);
+  nearPt([a2[0] - before[0], a2[1] - before[1]], [-Math.cos(hx) * 0.05, Math.sin(hx) * 0.05], 1e-12, 'right of the heading');
+  near(mv.theta, cal.theta);
+  const there = M.nudgeMove(M.nudgeMove(cal, h, 0.05, 0.03), h, -0.05, -0.03);
+  near(there.tx, cal.tx, 1e-12); near(there.tz, cal.tz, 1e-12);
+}
+console.log('ok  two-point landmark calibration');
+

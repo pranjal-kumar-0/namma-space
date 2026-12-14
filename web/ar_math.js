@@ -46,6 +46,42 @@ export function averagePoses(samples) {
   return { pos, heading: Math.atan2(sx, sz) };
 }
 
+// ---------------------------------------------------------------- two-point landmark calibration
+// The user taps two points on a known landmark (A, then B) in AR; the map has the same two points. Only x and z are used,
+// so points may be [x, z] or [x, y, z]. Returns {yaw, theta, tx, tz} (theta = yaw, the name calibrate() uses, so the
+// result is a calibration as it stands), or null when the XR points are too close to give a heading.
+const xz = (p) => (p.length === 2 ? p : [p[0], p[2]]);
+export const MIN_SPAN = 0.05;
+export function solveTwoPoint(mapA, mapB, xrA, xrB) {
+  const [ma, mb, xa, xb] = [mapA, mapB, xrA, xrB].map(xz);
+  const d = [xb[0] - xa[0], xb[1] - xa[1]], m = [mb[0] - ma[0], mb[1] - ma[1]];
+  if (Math.hypot(...d) < MIN_SPAN || Math.hypot(...m) < MIN_SPAN) return null;
+  const yaw = wrap(yawOf(m[0], m[1]) - yawOf(d[0], d[1]));      // rot(yaw) turns the XR direction onto the map's
+  const [rx, rz] = rot(yaw, (xa[0] + xb[0]) / 2, (xa[1] + xb[1]) / 2);
+  return { yaw, theta: yaw, tx: (ma[0] + mb[0]) / 2 - rx, tz: (ma[1] + mb[1]) / 2 - rz };   // midpoints must coincide
+}
+
+// Do the two tapped points look as far apart as the landmark is on the map? Fails beyond max(0.3 m, 25 % of the map width).
+export function widthCheck(mapA, mapB, xrA, xrB) {
+  const [ma, mb, xa, xb] = [mapA, mapB, xrA, xrB].map(xz);
+  const mapDist = Math.hypot(mb[0] - ma[0], mb[1] - ma[1]), xrDist = Math.hypot(xb[0] - xa[0], xb[1] - xa[1]);
+  return { ok: Math.abs(mapDist - xrDist) <= Math.max(0.3, 0.25 * mapDist), mapDist, xrDist };
+}
+
+// Nudges to a calibration {theta, tx, tz}. Both return a new calibration.
+// Turn the scan by `d` radians about the viewer's XR position [x, z]: that spot keeps its scan position. Positive turns the
+// overlay clockwise seen from above.
+export function nudgeRotate(cal, pivotXR, d) {
+  const [sx, sz] = xrToScan(cal, pivotXR[0], pivotXR[1]), theta = wrap(cal.theta + d);
+  const [rx, rz] = rot(theta, pivotXR[0], pivotXR[1]);
+  return { ...cal, theta, tx: sx - rx, tz: sz - rz };
+}
+// Slide the overlay `fwd` metres ahead and `right` metres to the right of `headingScan`, the viewer's heading in scan space.
+export function nudgeMove(cal, headingScan, fwd, right) {
+  const vx = Math.sin(headingScan) * fwd - Math.cos(headingScan) * right, vz = Math.cos(headingScan) * fwd + Math.sin(headingScan) * right;
+  return { ...cal, tx: cal.tx - vx, tz: cal.tz - vz };       // content moves by v in the world: scan = R(xr - w) + t, w = R(-theta) v
+}
+
 export function xrToScan(cal, x, z) {
   const [rx, rz] = rot(cal.theta, x, z);
   return [rx + cal.tx, rz + cal.tz];
