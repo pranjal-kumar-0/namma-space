@@ -146,8 +146,13 @@ def build_nav(P: np.ndarray, walls: list[dict], ceiling: float, floor_extent: di
     if n:
         walk = lab == np.argmax(np.bincount(lab.ravel())[1:]) + 1
     cm = np.where(walk, np.clip(np.round(clear * 100), 1, 255), 0).astype(np.uint8)
-    return {"origin": origin.round(4).tolist(), "cell": cell, "w": int(W), "h": int(H), "radius": radius,
-            "walkable": int(walk.sum()), "clearance": base64.b64encode(cm.tobytes()).decode()}
+    out = {"origin": origin.round(4).tolist(), "cell": cell, "w": int(W), "h": int(H), "radius": radius,
+           "walkable": int(walk.sum()), "clearance": base64.b64encode(cm.tobytes()).decode()}
+    if edits and edits.get("open"):
+        # the viewer's walk mode also collides with scene.json walls; it lets you through these strips
+        out["openings"] = [{"a": list(o["a"]), "b": list(o["b"]), "width": clamp_width(o.get("width", 1.0)),
+                            "extend": OPEN_EXTEND} for o in edits["open"]]
+    return out
 
 
 def decode(nav: dict) -> np.ndarray:

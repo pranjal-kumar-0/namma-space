@@ -1049,6 +1049,12 @@ const walk = (() => {
     if (nav.clearanceAt(g, ox, z)) return [ox, z];
     return [ox, oz];
   }
+  // Hand-opened doorways (nav.json "openings"): a wall is ignored where its nearest point lies in one of these strips.
+  const inOpening = (px, pz) => (state.openings || []).some((o) => {
+    const dx = o.b[0] - o.a[0], dz = o.b[1] - o.a[1], L = Math.hypot(dx, dz) || 1, ux = dx / L, uz = dz / L;
+    const s = (px - o.a[0]) * ux + (pz - o.a[1]) * uz, t = -(px - o.a[0]) * uz + (pz - o.a[1]) * ux;
+    return Math.abs(t) <= o.width / 2 && s >= -(o.extend ?? 0.5) && s <= L + (o.extend ?? 0.5);
+  });
   function resolve(x, z) {
     const c = state.col; if (!c) return [x, z];
     const ox = camera.position.x, oz = camera.position.z;
@@ -1057,6 +1063,7 @@ const walk = (() => {
     z = Math.min(c.maxz + OUTSIDE, Math.max(c.minz - OUTSIDE, z));
     for (const w of c.walls) {
       const [nx, nz] = segDist(x, z, w);
+      if (state.openings?.length && inOpening(nx, nz)) continue;
       const dx = x - nx, dz = z - nz, d = Math.hypot(dx, dz);
       if (d < RADIUS) { const k = (RADIUS - d + 1e-3) / (d || 1); x += dx * k; z += dz * k; }
     }
@@ -1166,6 +1173,7 @@ const walk = (() => {
     controls.target.copy(camera.position).add(camera.getWorldDirection(new THREE.Vector3()).multiplyScalar(2));
   }
   state.exit = exit;
+  state.setOpenings = (o) => { state.openings = Array.isArray(o) ? o : []; };
   state.setScene = (c) => { state.col = c; state.ceil = fp.ceil = c.ceil; state.path = c.path || []; state.grid = null; };
   state.enter = (tour = false) => {
     if (!currentScan) return;
@@ -1710,6 +1718,7 @@ async function loadNav(id, token, fx, fz) {
   if (token !== loadToken) return;
   N.grid = navj && navj.walkable ? nav.loadGrid(navj) : null;
   walk.grid = N.grid;
+  walk.setOpenings(navj?.openings);
   if (N.grid) {
     // start on the walkable cell nearest the floor centre (the grid keeps only its largest component)
     let k = nav.snap(N.grid, fx, fz);
@@ -1736,6 +1745,7 @@ async function reloadNav() {
   if (id !== currentScan || !navj?.walkable) throw new Error('The walkable map could not be reloaded.');
   for (const o of [...layers.nav.children]) { o.material.map?.dispose(); o.geometry.dispose(); layers.nav.remove(o); }
   N.grid = walk.grid = nav.loadGrid(navj);
+  walk.setOpenings(navj.openings);
   buildWalkable(N.grid);
   const area = Math.round(navj.walkable * navj.cell ** 2);
   for (const e of [$('readout'), $('scanMeta')]) e.textContent = e.textContent.replace(/, \d+ m² walkable/, `, ${area} m² walkable`);
