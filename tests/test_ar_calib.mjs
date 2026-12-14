@@ -127,3 +127,14 @@ console.log('ok  AR calibration maths');
 }
 console.log('ok  two-point landmark calibration');
 
+
+// wall overlay segments: openings are cut out, slivers dropped
+{
+  const seg = M.wallSegments([{ x1: 0, z1: 0, x2: 10, z2: 0, height: 3.4, openings: [[2, 3], [6, 7]] }, { x1: 0, z1: 0, x2: 0.02, z2: 0 }]);
+  assert.equal(seg.length, 3);
+  assert.deepEqual(seg.map((s) => [s.x1, s.x2]), [[0, 2], [3, 6], [7, 10]]);
+  assert.equal(seg[0].h, 2.5);
+  assert.equal(M.wallSegments([{ x1: 0, z1: 0, x2: 0, z2: 4, height: 2, openings: [[0, 4]] }]).length, 0, 'a wall that is all opening');
+  assert.equal(M.wallSegments([{ x1: 0, z1: 0, x2: 0, z2: 4, height: 2 }])[0].h, 2);
+}
+console.log('ok  wall segments');
