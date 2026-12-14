@@ -709,6 +709,7 @@
       <button class="tool edit-only" id="addZone" data-tip="Add zone" aria-label="Add zone"><i data-icon="zoneL"></i></button>
       <button class="tool edit-only" id="addAnchor" data-tip="Add AR marker" aria-label="Add AR marker"><i data-icon="qrL"></i></button>
       <button class="tool edit-only" id="labelsBtn" data-tip="Labels and AI" aria-label="Labels and AI" aria-expanded="false" aria-controls="labels"><i data-icon="sparkL"></i></button>
+      <button class="tool edit-only" id="addLandmark" data-tip="Add landmark" aria-label="Add landmark"><i data-icon="landmarkL"></i></button>
       <button class="tool" id="tourBtn" data-tip="Replay the filmed walk" aria-label="Tour" hidden><i data-icon="tourL"></i></button>
     </div>
     <div class="group float">
@@ -834,6 +835,7 @@ import { createFirstPerson, damp } from './fpcontrols.js';
 import { CATEGORIES, catChip, catColor, catIcon, catLabel, deletePoi, fadePins, fetchPois, makePin, makeSearch, savePoi } from './pois.js';
 import { SOLAR, hydrateIcons, icon } from './icons.js';
 import * as Z from './zones.js';
+import * as LM from './landmarks.js';
 import * as voice from './voice.js';
 
 // Public viewer at /, editor at /admin/edit (checked against the session below). The server refuses writes either way.
@@ -1702,6 +1704,7 @@ function anchorArrow(x, z, yaw) {
 }
 function setPois(all) {
   N.all = all;
+  all = LM.sync(all); LM.setVisible(EDIT);                 // landmarks are drawn by landmarks.js and kept out of search and pins
   const pois = all.filter((p) => !isAnchor(p) || $('showAnchors').checked);
   N.pois = pois;
   for (const m of N.anchorMeshes || []) layers.pins.remove(m);
@@ -2317,6 +2320,7 @@ renderer.domElement.addEventListener('pointermove', (e) => {
   if (from && p) showAnchorPreview(from, yawFrom(from, p));
 });
 $('addAnchor').onclick = () => (A.on ? stopAnchor() : startAnchor());
+LM.init({ scene, camera, controls, renderer, layers, $, toast, sheetHead, getScan: () => currentScan, reload: async () => setPois(await fetchPois(currentScan)), showSheet: () => { if (sheetView !== 'place') setView('place'); }, closeSheet: () => closeCard(), sheetOpen: () => cardOpen(), peek: () => small() && setSnap('peek'), stopOthers: () => { if (walk.active) walk.exit(); stopAnchor(); stopDrawing(); setPlacing(false); stopPreview(false); }, walkable: (x, z) => !!N.grid && nav.clearanceAt(N.grid, x, z) > 0 });
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && A.on) { stopAnchor(); showAnchorPreview(null); } });
 
 // ---------------------------------------------------------------- zones: hover, click, drawing
