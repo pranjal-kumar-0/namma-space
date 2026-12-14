@@ -12,6 +12,7 @@ export const CATEGORIES = {
   door: ['Door', icon('door'), '#0d9488'],
   exit: ['Exit', icon('exitDoor'), '#16a34a'],
   stairs: ['Stairs', icon('stairs'), '#16a34a'],
+  lift: ['Lift', icon('stairs'), '#059669'],
   seat: ['Seating', icon('seat'), '#d97706'],
   table: ['Table or desk', icon('table'), '#d97706'],
   bed: ['Bed', icon('bed'), '#d97706'],
@@ -43,8 +44,9 @@ async function call(u, opts) {
   return body;
 }
 export const fetchPois = (scan) => call(url(scan));
-export const savePoi = (scan, poi) => call(url(scan), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(poi) });
-export const deletePoi = (scan, id) => call(url(scan, id), { method: 'DELETE' });
+// Writes need the admin session cookie; X-Trailo is the cheap CSRF guard the server checks on top of SameSite.
+export const savePoi = (scan, poi) => call(url(scan), { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Trailo': '1' }, body: JSON.stringify(poi) });
+export const deletePoi = (scan, id) => call(url(scan, id), { method: 'DELETE', headers: { 'X-Trailo': '1' } });
 
 // ---------------------------------------------------------------- search
 const SYNONYMS = [['sofa', 'couch', 'seat'], ['tv', 'screen', 'television', 'monitor'],
