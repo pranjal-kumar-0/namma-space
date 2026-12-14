@@ -11,13 +11,14 @@ Points of interest per scan (outputs/<id>/pois.json, auto doors + furniture unti
   zones (named floor areas) are POSTed with kind "zone" and polygon [[x, z], ...]; pos is then optional
   landmarks (two tapped points for AR calibration) use kind "landmark", a, b [x, y, z], hint, photo (JPEG data URL)
   DELETE /api/scans/{id}/pois/{poi_id}
+Map home page: GET /api/places lists published scans that have a geo position (outline, tiny model, sizes).
 Voice search fallback, for browsers without a working Web Speech API (Firefox, Brave):
   POST /api/transcribe   raw audio body (webm/ogg/mp4/wav, <= 2 MB) -> {text}
 Admin (password in ADMIN_PASSWORD, see .env.example): the public viewer at / only reads. Every write, the scan
 list with drafts, and /admin (the panel) and /admin/edit (the viewer in edit mode) need the signed cookie:
   POST /api/admin/login {password}   POST /api/admin/logout   GET /api/admin/me
-  PATCH /api/admin/scans/{id} {name?, published?}   POST /api/admin/default {scan}   DELETE /api/admin/scans/{id}
-  POST /api/admin/scans/{id}/rebuild-nav|compress   GET/PUT /api/scans/{id}/labels
+  PATCH /api/admin/scans/{id} {name?, published?, geo?}   (geo {lat, lng, heading_deg, scale?} or null, see roomkit/geo.py)   POST /api/admin/default {scan}   DELETE /api/admin/scans/{id}
+  POST /api/admin/scans/{id}/rebuild-nav|compress   GET /api/scans/{id}/nav-edits  PUT /api/admin/scans/{id}/nav-edits   GET/PUT /api/scans/{id}/labels
   GET /api/admin/scans/{id}/regions   POST /api/admin/scans/{id}/autolabel  (proposals only, nothing is saved)
 Jobs run one at a time in a worker thread. Job state lives in outputs/<id>/status.json,
 so queued/running jobs are picked up again after a restart.
@@ -46,7 +47,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 import pipeline
-from roomkit import asr, autolabel, llm, zones
+from roomkit import asr, autolabel, geo as geomod, llm, zones
 
 ROOT = Path(__file__).parent
 log = logging.getLogger("trailo")
@@ -198,7 +199,7 @@ def admin_me(request: Request):
 # --------------------------------------------------------------------------- scan metadata
 
 def read_meta(job: dict) -> dict:
-    """{name, published, created, updated}. A scan without meta.json predates the admin panel: published."""
+    """{name, published, created, updated, geo}. A scan without meta.json predates the admin panel: published."""
     p = OUTPUTS / job["id"] / "meta.json"
     m = {}
     try:
@@ -207,7 +208,7 @@ def read_meta(job: dict) -> dict:
         pass
     created = job.get("created", 0)
     return {"name": m.get("name") or job.get("name") or job["id"], "published": bool(m.get("published", True)),
-            "created": m.get("created", created), "updated": m.get("updated", created)}
+            "created": m.get("created", created), "updated": m.get("updated", created), "geo": m.get("geo")}
 
 
 def write_meta(job_id: str, **changes) -> dict:
@@ -236,7 +237,7 @@ def default_scan() -> str | None:
 def public(job: dict) -> dict:
     j = {k: v for k, v in job.items() if k != "video"}
     meta = read_meta(job)
-    j.update(name=meta["name"], published=meta["published"], updated=meta["updated"])
+    j.update(name=meta["name"], published=meta["published"], updated=meta["updated"], geo=meta["geo"])
     if job["status"] == "queued":
         with jobs_lock:
             waiting = [x for x in jobs.values() if x["status"] == "queued"]
@@ -402,8 +403,9 @@ def visible(job_id: str, request: Request) -> bool:
 
 
 def sizes_of(d: Path) -> dict:
-    f, lite = d / "model.glb", d / "model.lite.glb"
-    return {"full": f.stat().st_size if f.exists() else None, "lite": lite.stat().st_size if lite.exists() else None}
+    f, lite, tiny = d / "model.glb", d / "model.lite.glb", d / "model.tiny.glb"
+    return {"full": f.stat().st_size if f.exists() else None, "lite": lite.stat().st_size if lite.exists() else None,
+            "tiny": tiny.stat().st_size if tiny.exists() else None}
 
 
 @app.get("/api/jobs")
@@ -447,6 +449,7 @@ def site():
 RESULT_FILES = {"scene.json": "application/json", "points.bin": "application/octet-stream",
                 "points.ply": "application/octet-stream", "mesh.ply": "application/octet-stream",
                 "mesh.bin": "application/octet-stream", "model.glb": "model/gltf-binary", "model.lite.glb": "model/gltf-binary",
+                "model.tiny.glb": "model/gltf-binary",
                 "mesh.jpg": "image/jpeg",
                 "nav.json": "application/json", "pois.json": "application/json"}
 
@@ -467,6 +470,82 @@ def result_file(job_id: str, name: str, request: Request, download: int = 0):
         return JSONResponse(sc, headers={"Cache-Control": "no-cache"})
     return FileResponse(p, media_type=RESULT_FILES[name], filename=filename,
                         headers={"Cache-Control": "no-cache"})
+
+
+# --------------------------------------------------------------------------- map
+
+_footprints: dict = {}
+
+
+def footprint_of(d: Path) -> list:
+    """Simplified walkable outline for the map, cached per nav.json version."""
+    p = d / "nav.json"
+    try:
+        key = (str(p), p.stat().st_mtime_ns)
+    except OSError:
+        return []
+    if key not in _footprints:
+        try:
+            _footprints[key] = geomod.footprint(json.loads(p.read_text()))
+        except Exception:
+            log.exception("footprint of %s", d)
+            _footprints[key] = []
+    return _footprints[key]
+
+
+@app.get("/api/places")
+def list_places():
+    """Published, finished scans that have a geo position, for the map home page."""
+    with jobs_lock:
+        js = sorted(jobs.values(), key=lambda j: j.get("created", 0), reverse=True)
+    out = []
+    for j in js:
+        meta = read_meta(j)
+        if j["status"] != "done" or not meta["published"] or not meta["geo"]:
+            continue
+        d = OUTPUTS / j["id"]
+        sz = sizes_of(d)
+        n_places, area = 0, None
+        try:
+            n_places = sum(1 for p in load_pois(d) if p.get("kind") not in ("zone", "anchor", "landmark"))
+        except Exception:
+            pass
+        try:
+            nv = json.loads((d / "nav.json").read_text())
+            area = round(nv["walkable"] * nv["cell"] ** 2, 1)
+        except Exception:
+            pass
+        model = {}
+        try:
+            sc = json.loads((d / "scene.json").read_text())
+            model = {"offset_y": (sc.get("model") or {}).get("offset_y", 0), "ceiling": sc.get("ceiling_height")}
+        except Exception:
+            pass
+        out.append({"id": j["id"], "name": meta["name"], "geo": meta["geo"], "footprint": footprint_of(d), "model": model,
+                    "tiny": f"/results/{j['id']}/model.tiny.glb?v={int(sz['tiny'])}" if sz["tiny"] else None,
+                    "sizes": sz, "places_count": n_places, "area_m2": area})
+    return out
+
+
+@app.get("/api/admin/scans/{job_id}/footprint", dependencies=ADMIN)
+def scan_footprint(job_id: str):
+    """What the admin's Place on map dialog draws: outline, tiny model url (drafts included), model offsets."""
+    known_scan(job_id)
+    d = OUTPUTS / job_id
+    model = {}
+    try:
+        sc = json.loads((d / "scene.json").read_text())
+        model = {"offset_y": (sc.get("model") or {}).get("offset_y", 0), "ceiling": sc.get("ceiling_height")}
+    except Exception:
+        pass
+    tiny = (d / "model.tiny.glb")
+    return {"footprint": footprint_of(d), "model": model,
+            "tiny": f"/results/{job_id}/model.tiny.glb?v={int(tiny.stat().st_mtime)}" if tiny.exists() else None}
+
+
+@app.get("/map")
+def map_page():
+    return FileResponse(ROOT / "web" / "map.html")
 
 
 # --------------------------------------------------------------------------- points of interest
@@ -684,6 +763,7 @@ async def transcribe(request: Request):
 class ScanPatch(BaseModel):
     name: str | None = None
     published: bool | None = None
+    geo: dict | None = None          # {lat, lng, heading_deg, scale?}; send null to take the scan off the map
 
 
 class DefaultScan(BaseModel):
@@ -711,6 +791,14 @@ def patch_scan(job_id: str, body: ScanPatch):
         if not body.published and job_id == default_scan():
             raise HTTPException(409, "This is the default scan. Make another scan the default first.")
         ch["published"] = body.published
+    if "geo" in body.model_fields_set:
+        if body.geo is None:
+            ch["geo"] = None
+        else:
+            try:
+                ch["geo"] = geomod.clean_geo(body.geo)
+            except ValueError as e:
+                raise HTTPException(400, str(e))
     if ch:
         write_meta(job_id, **ch)
     return public(jobs[job_id])
@@ -752,15 +840,98 @@ async def rebuild_nav(job_id: str):
     return {"walkable_m2": round(nv["walkable"] * nv["cell"] ** 2, 1)}
 
 
+# --------------------------------------------------------------------------- nav edits
+
+MAX_NAV_EDITS = 50
+
+
+class NavEdits(BaseModel):
+    open: list[dict] = []
+    block: list[dict] = []
+
+
+def clean_nav_edits(d: Path, body: NavEdits) -> dict:
+    """Validate hand edits of the walkable map: finite points near the scan, at most 50 items, valid polygons."""
+    from roomkit import nav as navmod
+    if len(body.open) + len(body.block) > MAX_NAV_EDITS:
+        raise HTTPException(400, f"At most {MAX_NAV_EDITS} edits per scan.")
+    try:
+        bb = json.loads((d / "scene.json").read_text())["bounds"]
+        lo, hi = [bb["min"][0], bb["min"][2]], [bb["max"][0], bb["max"][2]]
+    except (OSError, KeyError, ValueError, TypeError):
+        lo = hi = None
+
+    def pt(p, what):
+        if not isinstance(p, (list, tuple)) or len(p) != 2:
+            raise HTTPException(400, f"{what} must be [x, z].")
+        try:
+            v = [round(float(c), 3) for c in p]
+        except (TypeError, ValueError):
+            raise HTTPException(400, f"{what} must be numbers.") from None
+        if not all(math.isfinite(c) for c in v):
+            raise HTTPException(400, f"{what} must be finite numbers.")
+        if lo and any(v[i] < lo[i] - SCAN_MARGIN or v[i] > hi[i] + SCAN_MARGIN for i in range(2)):
+            raise HTTPException(400, f"{what} is outside the scan.")
+        return v
+
+    out = {"open": [], "block": []}
+    for o in body.open:
+        a, b = pt(o.get("a"), "A doorway point"), pt(o.get("b"), "A doorway point")
+        if math.hypot(a[0] - b[0], a[1] - b[1]) < 0.1:
+            raise HTTPException(400, "A doorway needs two points at least 10 cm apart.")
+        try:
+            w = float(o.get("width", 1.0))
+        except (TypeError, ValueError):
+            raise HTTPException(400, "The doorway width must be a number.") from None
+        out["open"].append({"id": str(o.get("id") or uuid.uuid4().hex[:8])[:16], "a": a, "b": b,
+                            "width": round(navmod.clamp_width(w), 2)})
+    for bl in body.block:
+        raw = bl.get("polygon")
+        for p in raw if isinstance(raw, list) else []:
+            pt(p, "A corner")
+        try:
+            poly = zones.clean_polygon(raw)
+        except ValueError as e:
+            raise HTTPException(400, str(e).replace("zone", "blocked area").replace("Zone", "Blocked area")) from None
+        out["block"].append({"id": str(bl.get("id") or uuid.uuid4().hex[:8])[:16], "polygon": poly})
+    return out
+
+
+@app.get("/api/scans/{job_id}/nav-edits", dependencies=ADMIN)
+def get_nav_edits(job_id: str):
+    from roomkit import nav as navmod
+    return navmod.load_edits(scan_dir(job_id))
+
+
+@app.put("/api/admin/scans/{job_id}/nav-edits", dependencies=ADMIN)
+async def put_nav_edits(job_id: str, body: NavEdits):
+    from roomkit import nav as navmod
+    d = scan_dir(job_id)
+    if not (d / "points.bin").exists():
+        raise HTTPException(409, "This scan has no point cloud to build a walkable map from.")
+    edits = clean_nav_edits(d, body)
+    try:
+        before = json.loads((d / "nav.json").read_text())
+        before_m2 = before["walkable"] * before["cell"] ** 2
+    except (OSError, KeyError, ValueError):
+        before_m2 = 0.0
+    tmp = d / "nav_edits.json.tmp"
+    tmp.write_text(json.dumps(edits, indent=1))
+    tmp.replace(d / "nav_edits.json")
+    nv = await run_in_threadpool(navmod.rebuild, d)
+    return {"walkable_m2": round(nv["walkable"] * nv["cell"] ** 2, 1), "before_m2": round(before_m2, 1), **edits}
+
+
 @app.post("/api/admin/scans/{job_id}/compress", dependencies=ADMIN)
-async def compress_scan(job_id: str):
+async def compress_scan(job_id: str, tiny_only: int = 0):
+    """Build model.lite.glb and model.tiny.glb; ?tiny_only=1 rebuilds just the map model."""
     from roomkit import compress
     d = scan_dir(job_id)
     if not (d / "model.glb").exists():
         raise HTTPException(409, "This scan has no model to compress.")
-    out = await run_in_threadpool(compress.compress_model, d)
+    out = await run_in_threadpool(compress.tiny_model if tiny_only else compress.compress_model, d)
     if out is None:
-        raise HTTPException(500, "Could not make the lite model. Node (npx) is needed on the server.")
+        raise HTTPException(500, "Could not make the model. Node (npx) is needed on the server.")
     return sizes_of(d)
 
 

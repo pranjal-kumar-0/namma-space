@@ -145,6 +145,37 @@ def test_pages_and_unconfigured():
         os.environ["ADMIN_PASSWORD"] = pw
 
 
+def test_nav_edits():
+    import numpy as np
+    make_scan("nav", published=True)
+    d = OUT / "nav"
+    rng = np.random.default_rng(0)
+    pts = np.concatenate([np.c_[rng.uniform(0, 4, 20000), rng.normal(0, 0.005, 20000), rng.uniform(0, 4, 20000)]]).astype(np.float32)
+    (d / "points.bin").write_bytes(np.uint32(len(pts)).tobytes() + pts.tobytes())
+    (d / "scene.json").write_text(json.dumps({"walls": [], "objects": [], "ceiling_height": 2.6, "bounds": {"min": [0, 0, 0], "max": [4, 2, 4]},
+                                              "floor_extent": {"min": [0, 0], "max": [4, 4]}}))
+    anon, adm = client(login=False), client()
+    assert anon.get("/api/scans/nav/nav-edits").status_code == 401
+    assert anon.put("/api/admin/scans/nav/nav-edits", json={}).status_code == 401
+    assert adm.get("/api/scans/nav/nav-edits").json() == {"open": [], "block": []}
+    sq = [[1, 1], [2, 1], [2, 2], [1, 2]]
+    r = adm.put("/api/admin/scans/nav/nav-edits", json={"open": [{"a": [1, 3], "b": [2, 3], "width": 9}], "block": [{"polygon": sq}]})
+    assert r.status_code == 200, r.text
+    j = r.json()
+    assert j["walkable_m2"] < j["before_m2"] or j["before_m2"] == 0 and j["walkable_m2"] > 0
+    assert j["open"][0]["width"] == 3.0 and adm.get("/api/scans/nav/nav-edits").json()["block"][0]["polygon"]
+    assert (d / "nav.json").exists() and adm.post("/api/admin/scans/nav/rebuild-nav").status_code == 200
+    bad = [{"open": [{"a": [0, 0], "b": [90, 0]}]}, {"open": [{"a": [0, "x"], "b": [1, 0]}]}, {"open": [{"a": [0, 0], "b": [0, 0.01]}]},
+           {"block": [{"polygon": [[0, 0], [1, 1], [1, 0], [0, 1]]}]}, {"block": [{"polygon": [[0, 0], [1, 1]]}]},
+           {"open": [{"a": [0, 0], "b": [1, 0]}] * 51}, {"open": [{"a": [0, 0], "b": [1, float("nan")]}]}]
+    for b in bad:
+        try:
+            code = adm.put("/api/admin/scans/nav/nav-edits", json=b).status_code
+        except ValueError:
+            code = 400                                 # NaN cannot even be encoded as JSON
+        assert code == 400, (b, code)
+
+
 def test_rate_limit():
     c = client(login=False, ip="9.9.9.9")
     for _ in range(10):
