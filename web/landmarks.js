@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { icon } from './icons.js';
 import { savePoi, deletePoi } from './pois.js';
+import * as PL from './placing.js';
 
 export const is = (p) => p?.kind === 'landmark';
 const MIN = 0.3, MAX = 20;                          // metres between A and B, as the server checks
@@ -16,11 +17,13 @@ const dist2 = (a, b) => Math.hypot(b[0] - a[0], b[2] - a[2]);
 const fmt = (m) => `${m.toFixed(2)} m`;
 
 let C = null;                                        // the viewer's context, see init
-const L = { on: false, pts: [], cursor: null, edit: null, phase: '', form: null, saved: [], pins: [], frame: null };
+const L = { on: false, hover: null, pts: [], cursor: null, edit: null, phase: '', form: null, saved: [], pins: [], frame: null };
 let G, P;                                            // saved landmarks, and the one being picked
 const mats = {
   line: new THREE.LineBasicMaterial({ color: BLUE, depthTest: false, transparent: true }),
   dot: new THREE.MeshBasicMaterial({ color: BLUE, depthTest: false }),
+  ring: new THREE.MeshBasicMaterial({ color: BLUE, depthTest: false, transparent: true, side: THREE.DoubleSide }),
+  fill: new THREE.MeshBasicMaterial({ color: BLUE, depthTest: false, transparent: true, opacity: 0.28, side: THREE.DoubleSide }),
 };
 
 const CSS = `
@@ -45,7 +48,7 @@ const CSS = `
 
 // ---------------------------------------------------------------- setup
 // ctx: { scene, camera, controls, renderer, layers, $, toast, getScan(), reload(), sheetHead(title, sub, chip), showSheet(), closeSheet(),
-//        sheetOpen(), peek(), stopOthers(), walkable(x, z) }
+//        sheetOpen(), peek(), stopOthers(), walkable(x, z), walls() (scene.json walls, with openings), idle() }
 export function init(ctx) {
   C = ctx;
   const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
@@ -59,12 +62,16 @@ export function init(ctx) {
     if (!L.on || L.phase !== 'pick') return;
     e.stopImmediatePropagation();
     if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 5) return;      // a drag is an orbit, not a click
-    pick(e.clientX, e.clientY);
+    pick(e.clientX, e.clientY, e.altKey);
   }, true);
   el.addEventListener('pointermove', (e) => {
-    if (!L.on || L.phase !== 'pick' || L.pts.length !== 1) return;
-    L.cursor = hit(e.clientX, e.clientY); drawPick();
+    if (!L.on || L.phase !== 'pick' || e.buttons) return;
+    L.hover = aim(e.clientX, e.clientY, e.altKey);
+    L.cursor = L.pts.length === 1 && L.hover ? L.hover.p : null;
+    drawPick(); bar();
   });
+  el.addEventListener('pointerleave', () => { if (L.on && L.phase === 'pick') { L.hover = L.cursor = null; drawPick(); bar(); } });
+  initMove(el);
   C.$('addLandmark').onclick = () => (L.on && L.phase === 'pick' ? cancel({ reopen: false }) : start());
   for (const id of ['addPlace', 'addZone', 'addAnchor']) C.$(id)?.addEventListener('click', () => { if (L.on) cancel({ reopen: false }); }, true);
   // the shared draw bar: Undo and cancel act on the landmark while it is up
@@ -82,7 +89,11 @@ export function init(ctx) {
 // Takes the landmarks out of the places list (they are not searchable or pinned) and draws them. Returns the other places.
 export function sync(all) {
   L.saved = all.filter(is);
-  if (!G) return all.filter((p) => !is(p));
+  drawSaved();
+  return all.filter((p) => !is(p));
+}
+function drawSaved() {
+  if (!G) return;
   for (const o of [...G.children]) { G.remove(o); o.geometry?.dispose?.(); }
   for (const p of L.pins) p.element.remove();
   L.pins = [];
@@ -98,21 +109,41 @@ export function sync(all) {
     const pin = new CSS2DObject(el); pin.position.copy(a).add(b).multiplyScalar(0.5); pin.position.y += 0.05;
     G.add(pin); L.pins.push(pin);
   }
-  return all.filter((p) => !is(p));
 }
 export const setVisible = (v) => { if (G) G.visible = v; };
 export const active = () => L.on;
+export const picking = () => L.on && L.phase === 'pick';
 export const debug = () => ({ C, L });                   // for the headless screenshot tests
 
 // ---------------------------------------------------------------- picking A and B
-function hit(cx, cy) {
+// The floor point under the pointer, [x, y, z]. Landmark points are picked on the floor plane (y = 0), never on the model's walls.
+function hit(cx, cy, y = 0) {
   const r = C.renderer.domElement.getBoundingClientRect();
   const ray = new THREE.Raycaster();
   ray.setFromCamera(new THREE.Vector2(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1), C.camera);
-  const targets = ['mesh', 'points', 'floor', 'objects'].map((k) => C.layers[k]).filter((g) => g.visible);
-  const h = ray.intersectObjects(targets, true).find((x) => !x.object.isLine && !x.object.isPoints);
-  const p = h ? h.point : ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3());
-  return p ? [+p.x.toFixed(3), +Math.max(0, p.y).toFixed(3), +p.z.toFixed(3)] : null;
+  const p = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -y), new THREE.Vector3());
+  return p && p.distanceTo(C.camera.position) < 80 ? [+p.x.toFixed(3), y, +p.z.toFixed(3)] : null;
+}
+// What a click at the screen point would pick: {p, snap?, door?}. A doorway (when choosing A) takes both of its edges; otherwise a
+// doorway edge or wall corner within 25 cm is snapped to. Alt turns all of that off.
+function aim(cx, cy, alt, y = 0, doors = !L.pts.length) {
+  const p = hit(cx, cy, y);
+  if (!p || alt) return p && { p };
+  const walls = C.walls();
+  const door = doors && PL.doorwayAt(walls, p[0], p[2]);
+  if (door) return { p, door };
+  const s = PL.snapPoint(walls, p[0], p[2]);
+  return s ? { p: [+s.pt[0].toFixed(3), y, +s.pt[1].toFixed(3)], snap: s } : { p };
+}
+// Order a doorway's edges so A is on the left as a visitor looks at it from the walkable side (how the AR flow expects them).
+function orderDoor(d) {
+  const a = [d.a[0], 0, d.a[1]], b = [d.b[0], 0, d.b[1]], w = dist2(a, b) || 1;
+  const mx = (a[0] + b[0]) / 2, mz = (a[2] + b[2]) / 2, n = [-(b[2] - a[2]) / w, (b[0] - a[0]) / w];
+  const reach = (sg) => ([3, 2, 1].find((k) => C.walkable(mx + n[0] * sg * k, mz + n[1] * sg * k)) || 0);
+  const [r1, r2] = [reach(1), reach(-1)];
+  const sg = r1 !== r2 ? (r1 > r2 ? 1 : -1) : ((C.camera.position.x - mx) * n[0] + (C.camera.position.z - mz) * n[1] >= 0 ? 1 : -1);
+  const v = [n[0] * sg, n[1] * sg], left = [-v[1], v[0]];           // v: from the door to the visitor
+  return (a[0] - mx) * left[0] + (a[2] - mz) * left[1] >= 0 ? [a, b] : [b, a];
 }
 
 function bar() {
@@ -120,8 +151,9 @@ function bar() {
   b.hidden = !(L.on && L.phase === 'pick');
   if (b.hidden) return;
   b.querySelector('.di').innerHTML = icon('landmark');
-  C.$('drawMsg').textContent = L.pts.length ? 'Now click point B, e.g. the right side of the door' : 'Click point A: where the landmark meets the floor, e.g. the left side of the door';
-  C.$('drawSub').textContent = 'Points on the floor work best. Backspace undoes, Esc cancels.';
+  const d = L.hover?.door;
+  C.$('drawMsg').textContent = d ? 'Click to use this doorway' : L.pts.length ? 'Now click point B, e.g. the right side of the door' : 'Click point A, e.g. the left side of the door';
+  C.$('drawSub').textContent = d ? `${fmt(d.width)} wide. Its two edges become A and B.` : L.pts.length ? 'Snaps to door edges and corners. Alt turns that off.' : 'Or click a doorway for both points. Alt turns snapping off.';
   C.$('drawUndo').hidden = false; C.$('drawDone').hidden = true;
   C.$('drawUndo').disabled = !L.pts.length;
 }
@@ -130,14 +162,14 @@ function start(edit = null) {
   if (!C.getScan()) return;
   C.stopOthers();
   if (C.sheetOpen()) C.closeSheet();
-  Object.assign(L, { on: true, pts: [], cursor: null, edit, phase: 'pick', form: null });
+  Object.assign(L, { on: true, pts: [], cursor: null, hover: null, edit, phase: 'pick', form: null });
   document.body.classList.add('placing', 'anchoring', 'lm-pick');
   C.$('addLandmark').classList.add('on');
   C.peek();
   drawPick(); bar();
 }
 function stop() {
-  L.on = false; L.phase = ''; L.pts = []; L.cursor = null;
+  L.on = false; L.phase = ''; L.pts = []; L.cursor = L.hover = null;
   document.body.classList.remove('placing', 'anchoring', 'lm-pick');
   C.$('addLandmark').classList.remove('on');
   const b = C.$('drawBar'); b.hidden = true;
@@ -157,16 +189,83 @@ function cancel({ close = true, reopen = true } = {}) {
 function undo() {
   if (L.phase === 'form') return;
   if (L.pts.length) L.pts.pop();
-  L.cursor = null; drawPick(); bar();
+  L.cursor = L.hover = null; drawPick(); bar();
 }
-function pick(cx, cy) {
-  const p = hit(cx, cy);
-  if (!p) return;
+function pick(cx, cy, alt = false) {
+  const a = aim(cx, cy, alt);
+  if (!a) return;
+  if (a.door) {
+    if (a.door.width < MIN) return C.toast(`That doorway is under ${MIN} m wide. Click the two points yourself.`, true);
+    L.pts = orderDoor(a.door); L.cursor = L.hover = null;
+    drawPick(); bar();
+    return finishPick();
+  }
+  const p = a.p;
   if (L.pts.length === 1 && dist2(L.pts[0], p) < MIN) return C.toast(`Click further along the landmark, at least ${MIN} m from A.`, true);
   if (L.pts.length === 1 && dist2(L.pts[0], p) > MAX) return C.toast(`A and B can be at most ${MAX} m apart.`, true);
-  L.pts.push(p); L.cursor = null;
+  L.pts.push(p); L.cursor = L.hover = null;
   drawPick(); bar();
   if (L.pts.length === 2) finishPick();
+}
+
+// ---------------------------------------------------------------- moving a saved landmark's A or B
+// Press on a point and drag along the floor; releasing saves (same id), with an Undo in the toast.
+function initMove(el) {
+  let mv = null;
+  const scr = (q) => {
+    const v = new THREE.Vector3(...q).project(C.camera), r = el.getBoundingClientRect();
+    return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height];
+  };
+  el.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || !C.idle() || (L.on && L.phase === 'pick') || !G.visible) return;
+    let best = null;
+    for (const p of L.saved) for (const k of ['a', 'b']) {
+      const [x, y] = scr(p[k]), d = Math.hypot(e.clientX - x, e.clientY - y);
+      if (d <= 16 && (!best || d < best.d)) best = { p, k, d };
+    }
+    if (!best) return;
+    e.stopImmediatePropagation();
+    mv = { ...best, x0: e.clientX, y0: e.clientY, moved: false, a: best.p.a.slice(), b: best.p.b.slice() };
+    el.setPointerCapture(e.pointerId);
+  }, true);
+  el.addEventListener('pointermove', (e) => {
+    if (!mv) return;
+    if (!mv.moved && Math.hypot(e.clientX - mv.x0, e.clientY - mv.y0) < 6) return;
+    if (!mv.moved) { mv.moved = true; C.controls.enabled = false; document.body.classList.add('moving'); }
+    const h = aim(e.clientX, e.clientY, e.altKey, mv.p[mv.k][1], false);
+    if (!h) return;
+    mv[mv.k] = h.p; L.hover = h;
+    const i = L.saved.findIndex((q) => q.id === mv.p.id);
+    L.saved[i] = { ...mv.p, a: mv.a, b: mv.b };
+    drawSaved(); drawPick([]);
+  });
+  el.addEventListener('pointerup', async (e) => {
+    if (!mv) return;
+    e.stopImmediatePropagation();
+    const m = mv; mv = null;
+    el.releasePointerCapture?.(e.pointerId);
+    document.body.classList.remove('moving'); C.controls.enabled = true;
+    L.hover = null; if (!L.on || L.phase !== 'pick') clearPick();
+    if (!m.moved) return;
+    const span = dist2(m.a, m.b);
+    if (span < MIN || span > MAX) {
+      C.toast(span < MIN ? `A and B must be at least ${MIN} m apart.` : `A and B can be at most ${MAX} m apart.`, true);
+      return C.reload();
+    }
+    const old = m.p, send = (a, b) => savePoi(C.getScan(), { id: old.id, name: old.name, category: 'landmark', kind: 'landmark', aliases: [], a, b,
+      pos: a.map((v, i) => (v + b[i]) / 2), hint: old.hint || null, photo: old.photo || null });
+    const refresh = async (a, b) => {
+      if (L.form?.id === old.id) { const fm = C.$('poiForm'); if (fm) { L.form.name = fm.name.value; L.form.hint = fm.hint.value; } Object.assign(L.form, { a, b }); }
+      await C.reload();
+      if (L.form?.id === old.id && L.phase === 'form') form();
+    };
+    try {
+      await send(m.a, m.b); await refresh(m.a, m.b);
+      C.toast(`Moved ${old.name}.`, false, { label: 'Undo', fn: async () => {
+        try { await send(old.a, old.b); await refresh(old.a, old.b); C.toast('Moved back.'); } catch (err) { C.toast(err.message, true); }
+      } });
+    } catch (err) { C.toast(err.message, true); await C.reload(); }
+  }, true);
 }
 
 // ---------------------------------------------------------------- drawing A, B and the line between them
@@ -176,6 +275,21 @@ function clearPick() {
 }
 function drawPick(pts = L.pts) {
   clearPick();
+  const sc = Math.min(3, Math.max(1, C.camera.position.distanceTo(C.controls.target) / 12));
+  const h = L.hover;
+  if (h?.snap) {
+    const m = new THREE.Mesh(new THREE.RingGeometry(0.085 * sc, 0.12 * sc, 28).rotateX(-Math.PI / 2), mats.ring);
+    m.position.set(h.p[0], 0.04, h.p[2]); m.renderOrder = 9; P.add(m);
+  }
+  if (h?.door) {
+    const { a, b } = h.door, w = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / w * 0.22, nz = (b[0] - a[0]) / w * 0.22;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute([a[0] + nx, 0.04, a[1] + nz, a[0] - nx, 0.04, a[1] - nz, b[0] + nx, 0.04, b[1] + nz, b[0] - nx, 0.04, b[1] - nz], 3));
+    g.setIndex([0, 1, 2, 1, 3, 2]);
+    const q = new THREE.Mesh(g, mats.fill); q.renderOrder = 9; P.add(q);
+    P.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(a[0], 0.05, a[1]), new THREE.Vector3(b[0], 0.05, b[1])]), mats.line));
+    for (const e of [a, b]) { const m = new THREE.Mesh(new THREE.RingGeometry(0.07 * sc, 0.1 * sc, 24).rotateX(-Math.PI / 2), mats.ring); m.position.set(e[0], 0.05, e[1]); m.renderOrder = 9; P.add(m); }
+  }
   pts.forEach((p, i) => { const o = new CSS2DObject(dotEl('AB'[i])); o.position.set(...p); P.add(o); });
   const end = pts.length === 2 ? pts[1] : pts.length === 1 && L.cursor ? L.cursor : null;
   if (pts[0] && end) {
