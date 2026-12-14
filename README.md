@@ -84,6 +84,7 @@ Each run writes to `outputs/<name>/`:
 | `points.bin` | the same cloud packed for the web viewer |
 | `model.glb` | textured mesh, for imported Polycam `.glb` scans |
 | `model.lite.glb` | the same mesh welded, simplified to about half, meshopt compressed, textures at most 2048 px WebP (see Round 3) |
+| `model.tiny.glb` | a very small copy (about 4 percent of the triangles, 256 px textures, about 190 KB) drawn on the map page |
 | `nav.json` | walkable floor grid used for navigation (see below) |
 | `pois.json` | the scan's places (points of interest), written when you add or edit one |
 
@@ -112,7 +113,10 @@ web/ar.html, ar.js AR navigation page (WebXR on Android Chrome, 2D fallback, ?si
 web/landmarks.js, ar_overlay.js  AR landmark editor tool, and the AR reticle, markers and wall overlay
 web/ar_math.js     marker calibration and route maths for AR, no dependencies
 web/markers.html   printable AR markers, one A4 page per anchor
-roomkit/compress.py  model.lite.glb from model.glb (gltf-transform through npx)
+roomkit/compress.py  model.lite.glb and model.tiny.glb from model.glb (gltf-transform through npx)
+roomkit/geo.py     geo position of a scan on the world map (convention, validation, footprint outline)
+web/map.html, map.js, mapcore.js  the map home page at /map (MapLibre + OpenFreeMap, tiny 3D models); /admin has Place on map
+tests/test_geo.py  geo validation, footprint outline and the places API
 roomkit/zones.py   zone outline validation used by the places API
 roomkit/asr.py     speech to text (Whisper tiny) for the voice search fallback
 tests/data/        sample videos, the demo .glb scan and its places (default_model_pois.json)
