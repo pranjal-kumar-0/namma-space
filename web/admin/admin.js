@@ -70,7 +70,7 @@ function fraction(j) {
 }
 const mb = (b) => (b == null ? 'none' : `${(b / 1e6).toFixed(b < 1e7 ? 1 : 0)} MB`);
 const when = (t) => (t ? new Date(t * 1000).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '');
-const editUrl = (id, ai = false) => `/admin/edit?scan=${enc(id)}${ai ? '&autolabel=1' : ''}`;
+const editUrl = (id) => `/admin/edit?scan=${enc(id)}`;
 
 function shell() {
   $app.innerHTML = `<header class="bar"><div class="brand"><i></i>Trailo Admin</div>
@@ -168,7 +168,6 @@ function row(j) {
       <details class="more" data-id="${id}"><summary class="btn ghost sm" aria-label="More actions">More</summary><div class="menu">
         <button data-act="rename" data-id="${id}">Rename</button>
         <a href="/?scan=${enc(j.id)}" target="_blank" rel="noopener" ${j.published ? '' : 'hidden'}>View public</a>
-        <a href="${editUrl(j.id, true)}">Open editor and auto-label</a>
         <a href="/markers.html?scan=${enc(j.id)}" target="_blank" rel="noopener">Print AR markers</a>
         <button data-act="place" data-id="${id}">Place on map</button><hr>
         <button data-act="nav" data-id="${id}">Rebuild nav</button>
@@ -259,7 +258,7 @@ function renderProgress() {
   if (!j) { tracked = null; box.hidden = true; return; }
   if (j.status === 'done') {
     box.innerHTML = `<div class="prog-row"><b>${esc(j.name)} is ready</b><span class="grow">Saved as a draft. Label it, then publish it from the table.</span>
-      <a class="btn primary sm" href="${editUrl(j.id)}">Open editor</a><a class="btn sm" href="${editUrl(j.id, true)}">Open editor and auto-label</a>
+      <a class="btn primary sm" href="${editUrl(j.id)}">Open editor</a>
       <button class="btn ghost sm" data-dismiss>Dismiss</button></div>`;
     box.querySelector('[data-dismiss]').onclick = () => { tracked = null; renderProgress(); };
   } else if (j.status === 'error') {

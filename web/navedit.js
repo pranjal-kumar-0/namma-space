@@ -342,7 +342,7 @@ export function init(ctx) {
   build();
   const cv = C.renderer.domElement, btn = document.getElementById('fixNav');
   btn.onclick = () => (S.on ? stop() : start());
-  for (const id of ['addPlace', 'addZone', 'addZone2', 'addAnchor', 'addLandmark', 'labelsBtn', 'walkBtn']) document.getElementById(id)?.addEventListener('click', () => stop(), true);
+  for (const id of ['addPlace', 'addZone', 'addZone2', 'addAnchor', 'addLandmark', 'walkBtn']) document.getElementById(id)?.addEventListener('click', () => stop(), true);
   cv.addEventListener('pointerdown', (e) => { if (S.on) S.down = [e.clientX, e.clientY]; });
   cv.addEventListener('pointermove', (e) => {
     if (!S.on || e.pointerType !== 'mouse' || e.buttons) return;
