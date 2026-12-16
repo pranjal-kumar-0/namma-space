@@ -41,9 +41,9 @@ def test_writes_need_cookie_and_header():
     for method, url, kw in [("post", "/api/scans/pub/pois", {"json": pin}), ("delete", "/api/scans/pub/pois/x", {}),
                             ("post", "/api/uploads", {"json": {"filename": "a.mp4", "size": 5}}),
                             ("patch", "/api/admin/scans/pub", {"json": {"name": "n"}}),
-                            ("delete", "/api/admin/scans/pub", {}), ("put", "/api/scans/pub/labels", {"json": {"labels": []}}),
+                            ("delete", "/api/admin/scans/pub", {}),
                             ("post", "/api/admin/scans/pub/rebuild-nav", {}), ("post", "/api/admin/scans/pub/compress", {}),
-                            ("post", "/api/admin/scans/pub/autolabel", {"json": {}}), ("post", "/api/admin/default", {"json": {"scan": "pub"}})]:
+                            ("post", "/api/admin/default", {"json": {"scan": "pub"}})]:
         assert getattr(anon, method)(url, **kw).status_code == 401, (method, url)
     assert anon.get("/api/admin/me").json() == {"admin": False}
     adm = client()
@@ -107,17 +107,6 @@ def test_default_and_delete():
     assert adm.delete("/api/admin/scans/b").status_code == 200
     assert not (OUT / "b").exists() and "b" not in server.jobs
     assert adm.delete("/api/admin/scans/nope").status_code == 404
-
-
-def test_labels():
-    make_scan("a", published=True)
-    adm, anon = client(), client(login=False)
-    names = [l["name"] for l in anon.get("/api/scans/a/labels").json()["labels"]]
-    assert "Main hall" in names and "Help desk" in names, "defaults"
-    r = adm.put("/api/scans/a/labels", json={"labels": [{"name": "Juspay booth", "category": "Info!", "note": "near the screen"},
-                                                       {"name": "juspay booth"}, {"name": " "}]})
-    assert r.json()["labels"] == [{"name": "Juspay booth", "category": "info", "note": "near the screen"}]
-    assert anon.get("/api/scans/a/labels").json() == r.json()
 
 
 def test_upload_limit():

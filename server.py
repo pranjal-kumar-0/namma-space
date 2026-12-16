@@ -18,8 +18,7 @@ Admin (password in ADMIN_PASSWORD, see .env.example): the public viewer at / onl
 list with drafts, and /admin (the panel) and /admin/edit (the viewer in edit mode) need the signed cookie:
   POST /api/admin/login {password}   POST /api/admin/logout   GET /api/admin/me
   PATCH /api/admin/scans/{id} {name?, published?, geo?}   (geo {lat, lng, heading_deg, scale?} or null, see roomkit/geo.py)   POST /api/admin/default {scan}   DELETE /api/admin/scans/{id}
-  POST /api/admin/scans/{id}/rebuild-nav|compress   GET /api/scans/{id}/nav-edits  PUT /api/admin/scans/{id}/nav-edits   GET/PUT /api/scans/{id}/labels
-  GET /api/admin/scans/{id}/regions   POST /api/admin/scans/{id}/autolabel  (proposals only, nothing is saved)
+  POST /api/admin/scans/{id}/rebuild-nav|compress   GET /api/scans/{id}/nav-edits  PUT /api/admin/scans/{id}/nav-edits
 Jobs run one at a time in a worker thread. Job state lives in outputs/<id>/status.json,
 so queued/running jobs are picked up again after a restart.
 """
@@ -47,7 +46,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 import pipeline
-from roomkit import asr, autolabel, geo as geomod, llm, zones
+from roomkit import asr, geo as geomod, zones
 
 ROOT = Path(__file__).parent
 log = logging.getLogger("trailo")
@@ -567,7 +566,7 @@ class Poi(BaseModel):
     aliases: list[str] = []
     pos: list[float] | None = None
     object: bool | None = None               # a place on a thing (a desk, a lift) rather than on the floor
-    source: str | None = None                # "ai" for a place that came from auto-label
+    source: str | None = None                # where a place came from (kept as given)
     kind: str | None = None                  # "zone" for a named floor area, "anchor" for a printed AR marker
     yaw: float | None = None                 # anchor only: the way the marker faces, atan2(dx, dz) in the floor plane
     polygon: list[list[float]] | None = None  # zone outline, [[x, z], ...]
@@ -933,178 +932,6 @@ async def compress_scan(job_id: str, tiny_only: int = 0):
     if out is None:
         raise HTTPException(500, "Could not make the model. Node (npx) is needed on the server.")
     return sizes_of(d)
-
-
-# --------------------------------------------------------------------------- label vocabulary
-
-DEFAULT_LABELS = [
-    ("Main hall", "hall"), ("Lobby", "hall"), ("Reception", "info"), ("Corridor", "corridor"),
-    ("Entrance", "door"), ("Exit", "exit"), ("Stairs", "stairs"), ("Lift", "lift"),
-    ("Restroom", "washroom"), ("Office", "room"), ("Meeting room", "meeting"), ("Classroom", "room"),
-    ("Lab", "room"), ("Cafeteria", "kitchen"), ("Store room", "storage"), ("Seating area", "seat"),
-    ("Stage", "other"), ("Help desk", "info")]
-
-
-class LabelItem(BaseModel):
-    name: str
-    category: str = "other"
-    note: str = ""
-
-
-class LabelList(BaseModel):
-    labels: list[LabelItem]
-
-
-def clean_labels(items) -> list[dict]:
-    out, seen = [], set()
-    for it in items[:80]:
-        name = it.name.strip()[:40]
-        if not name or name.lower() in seen:
-            continue
-        seen.add(name.lower())
-        out.append({"name": name, "category": re.sub(r"[^a-z]", "", it.category.lower())[:20] or "other",
-                    "note": it.note.strip()[:120]})
-    return out
-
-
-def load_labels(d: Path) -> list[dict]:
-    try:
-        return json.loads((d / "labels.json").read_text())["labels"]
-    except (OSError, ValueError, KeyError):
-        return [{"name": n, "category": c, "note": ""} for n, c in DEFAULT_LABELS]
-
-
-@app.get("/api/scans/{job_id}/labels")
-def get_labels(job_id: str, request: Request):
-    return {"labels": load_labels(scan_dir(job_id, request))}
-
-
-@app.put("/api/scans/{job_id}/labels", dependencies=ADMIN)
-def put_labels(job_id: str, body: LabelList):
-    d = scan_dir(job_id)
-    labels = clean_labels(body.labels)
-    (d / "labels.json").write_text(json.dumps({"labels": labels}, indent=1))
-    return {"labels": labels}
-
-
-# --------------------------------------------------------------------------- auto-label
-
-def nav_regions(d: Path) -> tuple[dict, list[dict]]:
-    if not (d / "nav.json").exists():
-        raise HTTPException(409, "This scan has no walkable map yet. Rebuild the nav first.")
-    nav, sc = autolabel.load(d)
-    return nav, autolabel.regions(nav, sc)
-
-
-@app.get("/api/admin/scans/{job_id}/regions", dependencies=ADMIN)
-def get_regions(job_id: str):
-    d = scan_dir(job_id)
-    nav, regs = nav_regions(d)
-    return {"regions": regs, "max_images": llm.max_images(), "fake": llm.is_fake(),
-            "nav": {"origin": nav["origin"], "cell": nav["cell"], "w": nav["w"], "h": nav["h"]}}
-
-
-class AutoImage(BaseModel):
-    name: str = ""
-    region: int | None = None            # the region an eye-level view looks at; none for the top-down plan
-    data: str
-
-
-class AutoLabelReq(BaseModel):
-    images: list[AutoImage] = []
-    mapping: dict = {}                   # {origin: [x, z] of pixel 0,0, mpp: metres per pixel, width, height}
-    labels: list[LabelItem] = []
-
-
-MIN_CONF = 0.4
-
-
-def propose(regs, raw, labels, mapping, nav, existing) -> tuple[list[dict], int]:
-    """Turn a model answer into proposals: validated labels, world coordinates, snapped places, deduped."""
-    vocab = {l["name"].lower(): l for l in labels}
-    props, dropped = [], 0
-    answers = {}
-    for a in raw.get("regions") or []:
-        if isinstance(a, dict) and isinstance(a.get("id"), (int, float)):
-            answers[int(a["id"])] = a
-    zone_polys = [p["polygon"] for p in existing if p.get("kind") == "zone" and p.get("polygon")]
-    for r in regs:
-        a = answers.get(r["id"])
-        if not a:
-            continue
-        conf = llm.num(a.get("confidence"))
-        lab = str(a.get("label") or "").strip()
-        sug = str(a.get("suggested_label") or "").strip()[:40]
-        entry = vocab.get(lab.lower())
-        suggested = False
-        if entry:
-            name, cat = entry["name"], entry["category"]
-        elif sug or lab:
-            name, cat, suggested = (sug or lab)[:40], "room", True
-        else:
-            dropped += 1
-            continue
-        if conf < MIN_CONF or any(autolabel.iou(r["polygon"], z) > 0.5 for z in zone_polys):
-            dropped += 1
-            continue
-        lx, lz = r["label_point"]
-        props.append({"pid": f"r{r['id']}", "kind": "zone", "name": name, "category": cat, "confidence": round(conf, 2),
-                      "reason": str(a.get("reason") or "")[:300], "suggested": suggested,
-                      "polygon": r["polygon"], "pos": [lx, 0.0, lz], "region": r["id"]})
-    ox, oz = (mapping.get("origin") or [0, 0])[:2]
-    mpp = llm.num(mapping.get("mpp"), 0.0)
-    pts = [(p["pos"][0], p["pos"][2], p["name"].lower(), p.get("category")) for p in existing if p.get("kind") != "zone"]
-    for i, a in enumerate(raw.get("places") or []):
-        if not isinstance(a, dict) or mpp <= 0:
-            continue
-        conf = llm.num(a.get("confidence"))
-        name = str(a.get("label") or "").strip()[:40]
-        if not name or conf < MIN_CONF:
-            dropped += 1
-            continue
-        x, z = ox + llm.num(a.get("x_px")) * mpp, oz + llm.num(a.get("y_px")) * mpp
-        entry = vocab.get(name.lower())
-        cat = entry["category"] if entry else re.sub(r"[^a-z]", "", str(a.get("category") or "").lower())[:20] or "other"
-        near = autolabel.snap_walkable(nav, x, z, 1.5)
-        obj = near is None
-        if near:
-            x, z = near
-        if any(math.hypot(x - px, z - pz) < 1.0 and (n == name.lower() or c == cat) for px, pz, n, c in pts):
-            dropped += 1
-            continue
-        pts.append((x, z, name.lower(), cat))
-        props.append({"pid": f"p{i + 1}", "kind": "place", "name": name, "category": cat, "confidence": round(conf, 2),
-                      "reason": "", "suggested": False, "pos": [round(x, 3), 1.0 if obj else 0.0, round(z, 3)],
-                      **({"object": True} if obj else {})})
-    return props, dropped
-
-
-@app.post("/api/admin/scans/{job_id}/autolabel", dependencies=ADMIN)
-def autolabel_scan(job_id: str, req: AutoLabelReq):
-    d = scan_dir(job_id)
-    nav, regs = nav_regions(d)
-    if not regs:
-        raise HTTPException(409, "No rooms were found in this scan's walkable map.")
-    labels = clean_labels(req.labels) or load_labels(d)
-    for im in req.images:
-        if not im.data.startswith("data:image/") or len(im.data) > 8_000_000:
-            raise HTTPException(400, "Images must be data URLs under 6 MB.")
-    top = [i for i in req.images if i.region is None][:1]
-    area = {r["id"]: r["area"] for r in regs}
-    views = sorted((i for i in req.images if i.region in area), key=lambda i: -area[i.region])
-    chosen = (top + views)[:llm.max_images()]
-    imgs = [{"name": i.name, "data": i.data,
-             "caption": "Top-down plan with numbered regions." if i.region is None
-             else f"Eye-level view inside region {i.region}."} for i in chosen]
-    if not llm.is_fake() and not top:
-        raise HTTPException(400, "The top-down image is missing.")
-    try:
-        raw = llm.label(imgs, regs, autolabel.region_table(regs), labels, req.mapping)
-    except llm.LabelError as e:
-        raise HTTPException(e.status if e.status in (429, 503, 504) else 502, str(e)) from None
-    props, dropped = propose(regs, raw, labels, req.mapping, nav, load_pois(d))
-    return {"proposals": props, "dropped": dropped, "images_used": len(imgs),
-            "provider": "fake" if llm.is_fake() else os.environ.get("LABEL_MODEL", llm.DEFAULT_MODEL)}
 
 
 # --------------------------------------------------------------------------- pages
