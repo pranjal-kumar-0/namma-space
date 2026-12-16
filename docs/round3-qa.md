@@ -15,7 +15,7 @@ Short answers for the 5-minute Q&A. The same notes live in the deck (`/ppt`, pre
 | Full mesh | 13.1 MB (13,108,448 bytes) |
 | Lite mesh | `[TBD]` (shown live on slide 11 once `model.lite.glb` exists) |
 | `nav.json` | 121 KB |
-| Capture time per 100 m2 | `[TBD]` |
+| Capture time per 100 m2 | about 15 min (estimate) |
 | Largest venue tested | `[TBD]` |
 | Voice fallback (Whisper tiny) | about 0.3 s for a 3 s clip |
 
@@ -23,7 +23,7 @@ Short answers for the 5-minute Q&A. The same notes live in the deck (`/ppt`, pre
 
 **How efficient is your capture SOP?**
 One person, one iPhone with LiDAR, one continuous walk along the walls plus one pass through the middle, then
-export from Polycam. Time per 100 m2: `[TBD]`.
+export from Polycam. Time per 100 m2: about 15 minutes (estimate).
 
 **What is the SOP in one breath?**
 Hug the walls with the phone facing inward and slightly down. Slow down at corners. Stand in each doorway and look
