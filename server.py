@@ -11,6 +11,8 @@ Points of interest per scan (outputs/<id>/pois.json, auto doors + furniture unti
   zones (named floor areas) are POSTed with kind "zone" and polygon [[x, z], ...]; pos is then optional
   landmarks (two tapped points for AR calibration) use kind "landmark", a, b [x, y, z], hint, photo (JPEG data URL)
   DELETE /api/scans/{id}/pois/{poi_id}
+Links between scans (a door you can walk through, roomkit/links.py): GET /api/links?scan=  POST /api/admin/links
+  {a, b, T?, door?}  DELETE /api/admin/links/{id}
 Map home page: GET /api/places lists published scans that have a geo position (outline, tiny model, sizes).
 Voice search fallback, for browsers without a working Web Speech API (Firefox, Brave):
   POST /api/transcribe   raw audio body (webm/ogg/mp4/wav, <= 2 MB) -> {text}
@@ -46,7 +48,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 import pipeline
-from roomkit import asr, geo as geomod, zones
+from roomkit import asr, geo as geomod, links as linkmod, zones
 
 ROOT = Path(__file__).parent
 log = logging.getLogger("trailo")
@@ -826,6 +828,10 @@ def delete_scan(job_id: str):
     with jobs_lock:
         jobs.pop(job_id, None)
     shutil.rmtree(OUTPUTS / job_id, ignore_errors=True)
+    with links_lock:
+        ls = load_links()
+        if any(job_id in (x["a"], x["b"]) for x in ls):
+            save_links([x for x in ls if job_id not in (x["a"], x["b"])])
     if job.get("video"):
         Path(job["video"]).unlink(missing_ok=True)
     return {"ok": True}
@@ -934,6 +940,100 @@ async def compress_scan(job_id: str, tiny_only: int = 0):
     if out is None:
         raise HTTPException(500, "Could not make the model. Node (npx) is needed on the server.")
     return sizes_of(d)
+
+
+# --------------------------------------------------------------------------- links between scans
+
+LINKS = OUTPUTS / "links.json"
+links_lock = threading.Lock()
+
+
+def load_links() -> list[dict]:
+    try:
+        ls = json.loads(LINKS.read_text())
+        return [lk for lk in ls if isinstance(lk, dict) and {"id", "a", "b", "T", "door"} <= lk.keys()]
+    except (OSError, ValueError):
+        return []
+
+
+def save_links(ls: list[dict]):
+    tmp = LINKS.with_suffix(".tmp")
+    tmp.write_text(json.dumps(ls, indent=1))
+    tmp.replace(LINKS)
+
+
+def link_view(lk: dict, scan: str) -> dict:
+    o = linkmod.oriented(lk, scan)
+    other = jobs[o["other"]]
+    o["other"] = {"id": other["id"], "name": read_meta(other)["name"], "sizes": sizes_of(OUTPUTS / other["id"])}
+    return o
+
+
+@app.get("/api/links")
+def get_links(scan: str, request: Request):
+    """Doors from this scan into its neighbours, each with the transform that places the neighbour in this
+    scan's frame (see roomkit/links.py). Neighbours the requester cannot see are left out."""
+    if not visible(scan, request):
+        raise HTTPException(404, "No such scan")
+    return [link_view(lk, scan) for lk in load_links()
+            if scan in (lk["a"], lk["b"]) and all(visible(i, request) for i in (lk["a"], lk["b"]))]
+
+
+class LinkIn(BaseModel):
+    a: str
+    b: str
+    T: dict | None = None        # exact placement of b in a's frame; else from the two map positions
+    door: dict | None = None     # exact doorway in a's frame; else where the walkable areas come closest
+    width: float | None = None
+
+
+@app.post("/api/admin/links", dependencies=ADMIN)
+def put_link(body: LinkIn):
+    """Join two scans through a door. Replaces any earlier link between the same two scans. With an exact T the
+    second scan's map position is moved to agree with it."""
+    if body.a == body.b:
+        raise HTTPException(400, "Pick two different scans.")
+    navs = {}
+    for i in (body.a, body.b):
+        d = scan_dir(i)
+        try:
+            navs[i] = json.loads((d / "nav.json").read_text())
+        except (OSError, ValueError):
+            raise HTTPException(409, f"{read_meta(jobs[i])['name']} has no walkable map yet.") from None
+    ga, gb = read_meta(jobs[body.a])["geo"], read_meta(jobs[body.b])["geo"]
+    try:
+        if body.T is not None:
+            T = linkmod.clean_T(body.T)
+        elif ga and gb:
+            T = linkmod.from_geo(ga, gb)
+        else:
+            raise ValueError("Place both scans on the map next to each other first.")
+        if body.door is not None:
+            door = linkmod.clean_door(body.door)
+            if body.T is None or "y" not in body.T:
+                T["y"] = linkmod.find_door(navs[body.a], navs[body.b], T)[1]
+        else:
+            door, T["y"] = linkmod.find_door(navs[body.a], navs[body.b], T, body.width or linkmod.DOOR_WIDTH)
+            T["y"] = float(body.T["y"]) if body.T and "y" in body.T else T["y"]
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from None
+    lk = {"id": uuid.uuid4().hex[:8], "a": body.a, "b": body.b,
+          "T": {k: round(v, 4) for k, v in T.items()}, "door": door}
+    with links_lock:
+        save_links([x for x in load_links() if {x["a"], x["b"]} != {body.a, body.b}] + [lk])
+    if body.T is not None and ga:
+        write_meta(body.b, geo=geomod.clean_geo(linkmod.geo_for(ga, lk["T"]) | {"altitude_m": ga.get("altitude_m", 0)}))
+    return link_view(lk, body.a)
+
+
+@app.delete("/api/admin/links/{link_id}", dependencies=ADMIN)
+def delete_link(link_id: str):
+    with links_lock:
+        ls = load_links()
+        if not any(x["id"] == link_id for x in ls):
+            raise HTTPException(404, "No such link")
+        save_links([x for x in ls if x["id"] != link_id])
+    return {"ok": True}
 
 
 # --------------------------------------------------------------------------- pages
