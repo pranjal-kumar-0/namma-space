@@ -20,6 +20,8 @@ RADIUS = 0.25              # body radius: walkable if the nearest obstacle is at
 DOOR_RADIUS = 0.15         # doorways: the slim walk-mode body; scanned door leaves often stand half open
 FLOOR_Y = 0.06
 BODY = (0.15, 1.9)
+STEP = 0.25                # the biggest rise between floor levels you can step up (stairs, seating tiers)
+LEVELS = 0.1               # floors spanning more height than this are stored with per-cell heights
 
 
 def _segment_cells(a, b, origin, cell):
@@ -45,6 +47,28 @@ def _floor_height(P, ij, inb, W, H, tile=10):
     idx = ndi.distance_transform_edt(np.isnan(hgt), return_distances=False, return_indices=True)
     hgt = ndi.uniform_filter(hgt[tuple(idx)], 3) if ok.any() else np.zeros((th, tw))
     return hgt[np.clip(ij[:, 1] // tile, 0, th - 1), np.clip(ij[:, 0] // tile, 0, tw - 1)]
+
+
+def _ground(P, ij, inb, W, H, top, tile=2):
+    """(H, W) height of the lowest surface under each cell, for floors on several levels (a stage, stepped
+    seating). Per 10 cm tile it is a low percentile of the points below `top`; a 3x3 median keeps the edges of
+    steps sharp while dropping stray points, and unseen tiles copy their nearest neighbour."""
+    m = inb & (P[:, 1] < top) & (P[:, 1] > -0.5)
+    t = ij[m] // tile
+    tw, th = (W + tile - 1) // tile, (H + tile - 1) // tile
+    k = t[:, 1] * tw + t[:, 0]
+    n = np.bincount(k, minlength=tw * th)
+    order = np.lexsort((P[m, 1], k))
+    start = np.r_[0, np.cumsum(n)[:-1]]
+    g = np.full(tw * th, np.nan)
+    ok = n >= 3
+    g[ok] = P[m, 1][order][start[ok] + n[ok] // 20]   # 5th percentile
+    g = g.reshape(th, tw)
+    if not ok.any():
+        return np.zeros((H, W))
+    idx = ndi.distance_transform_edt(np.isnan(g), return_distances=False, return_indices=True)
+    g = ndi.median_filter(g[tuple(idx)], 3)
+    return np.repeat(np.repeat(g, tile, 0), tile, 1)[:H, :W]
 
 
 OPEN_WIDTH = (0.4, 3.0)    # metres across a hand-opened doorway
@@ -90,12 +114,36 @@ def edit_masks(edits: dict, origin, cell: float, W: int, H: int) -> tuple[np.nda
 
 def build_nav(P: np.ndarray, walls: list[dict], ceiling: float, floor_extent: dict,
               cell: float = CELL, radius: float = RADIUS, door_radius: float = DOOR_RADIUS,
-              edits: dict | None = None) -> dict:
+              edits: dict | None = None, levels: bool | None = None) -> dict:
+    """levels: follow floors at several heights. None tries both and keeps the multi-level grid only when it
+    finds clearly more floor (a stage, stepped seating); flat rooms keep the single-floor grid."""
+    if levels is None:
+        flat = build_nav(P, walls, ceiling, floor_extent, cell, radius, door_radius, edits, False)
+        multi = build_nav(P, walls, ceiling, floor_extent, cell, radius, door_radius, edits, True)
+        gain = multi["walkable"] - flat["walkable"]
+        return multi if "height" in multi and gain > 0.25 * flat["walkable"] and gain * cell ** 2 > 2 else flat
     origin = np.asarray(floor_extent["min"], float) - PAD
     W, H = (np.ceil((np.asarray(floor_extent["max"], float) + PAD - origin) / cell)).astype(int)
     ij = np.floor((P[:, [0, 2]] - origin) / cell).astype(int)
     inb = (ij[:, 0] >= 0) & (ij[:, 0] < W) & (ij[:, 1] >= 0) & (ij[:, 1] < H)
-    y = P[:, 1] - _floor_height(P, ij, inb, W, H)
+    jj, ii = np.clip(ij[:, 1], 0, H - 1), np.clip(ij[:, 0], 0, W - 1)
+    top = ceiling - 0.1
+    if levels:
+        # floors on several levels: heights come from the cell's own column, obstacles are measured from the
+        # highest floor nearby (so the face of a step does not block the step above it), and a rise steeper
+        # than STEP between neighbouring 10 cm tiles is a ledge you cannot walk over
+        ground = _ground(P, ij, inb, W, H, top - BODY[0])
+        y = P[:, 1] - ground[jj, ii]
+        y_hi = P[:, 1] - ndi.maximum_filter(ground, 7)[jj, ii]
+        k = int(round(0.15 / cell))
+        ledge = ndi.maximum_filter(ground, k) - ndi.minimum_filter(ground, k) > STEP
+        # stairs and ramps are narrow and railed, and people keep to the side on them: use the slim body there
+        k = int(round(0.5 / cell))
+        sloped = ndi.maximum_filter(ground, k) - ndi.minimum_filter(ground, k) > 0.05
+    else:
+        y = y_hi = P[:, 1] - _floor_height(P, ij, inb, W, H)
+        ground, ledge = None, np.zeros((H, W), bool)
+        sloped = ledge
 
     def count(m):
         m = m & inb
@@ -107,7 +155,8 @@ def build_nav(P: np.ndarray, walls: list[dict], ceiling: float, floor_extent: di
     pad = int(PAD / cell)
     if floor[pad:-pad, pad:-pad].mean() < 0.3:     # video scans barely see the floor: trust its extent
         floor[pad:-pad, pad:-pad] = True
-    solid = count((y > BODY[0]) & (y < min(BODY[1], ceiling - 0.1))) >= 3
+    solid = count((y_hi > BODY[0]) & (y < BODY[1]) & (P[:, 1] < top)) >= 3
+    solid |= ledge
 
     wall = np.zeros((H, W), bool)
     door = np.zeros((H, W), bool)
@@ -141,13 +190,21 @@ def build_nav(P: np.ndarray, walls: list[dict], ceiling: float, floor_extent: di
 
     free = floor & ~obst & ~wall & ~blocked
     clear = ndi.distance_transform_edt(free) * cell
-    walk = free & ((clear >= radius) | (door & (clear >= door_radius)))
+    walk = free & ((clear >= radius) | ((door | sloped) & (clear >= door_radius)))
     lab, n = ndi.label(walk, np.ones((3, 3)))
     if n:
         walk = lab == np.argmax(np.bincount(lab.ravel())[1:]) + 1
     cm = np.where(walk, np.clip(np.round(clear * 100), 1, 255), 0).astype(np.uint8)
     out = {"origin": origin.round(4).tolist(), "cell": cell, "w": int(W), "h": int(H), "radius": radius,
            "walkable": int(walk.sum()), "clearance": base64.b64encode(cm.tobytes()).decode()}
+    if ground is not None and walk.any():
+        lo, hi = np.percentile(ground[walk], [2, 98])
+        if hi - lo > LEVELS:
+            # floor height in cm per cell (int16, same layout as clearance); off the walkable cells it copies
+            # the nearest walkable one, so anything looked up just off the grid still sits on the floor
+            idx = ndi.distance_transform_edt(~walk, return_distances=False, return_indices=True)
+            hcm = np.round(ground[tuple(idx)] * 100).astype("<i2")
+            out["height"] = base64.b64encode(hcm.tobytes()).decode()
     if edits and edits.get("open"):
         # the viewer's walk mode also collides with scene.json walls; it lets you through these strips
         out["openings"] = [{"a": list(o["a"]), "b": list(o["b"]), "width": clamp_width(o.get("width", 1.0)),
