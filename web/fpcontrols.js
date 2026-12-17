@@ -58,6 +58,11 @@ export function createFirstPerson(camera, dom, o) {
   const stickEl = document.createElement('div');
   stickEl.className = 'fp-stick'; stickEl.hidden = true; stickEl.innerHTML = '<i></i>';
   dom.parentElement.appendChild(stickEl);
+  // on touch screens a resting stick shows where to put your thumb (any touch in the left 40% steers from there)
+  const ghost = document.createElement('div');
+  ghost.className = 'fp-ghost'; ghost.hidden = true; ghost.innerHTML = '<i></i><span>Move</span>';
+  dom.parentElement.appendChild(ghost);
+  const coarse = matchMedia('(pointer: coarse)');
   function setStick(e) {
     let dx = e.clientX - stick.x, dy = e.clientY - stick.y;
     const d = Math.hypot(dx, dy);
@@ -166,6 +171,8 @@ export function createFirstPerson(camera, dom, o) {
 
   // Eye height, head bob and FOV for one frame, at the given ground speed (m/s).
   fp.pose = (dt, speed) => {
+    const showGhost = fp.active && coarse.matches && !stick;
+    if (ghost.hidden === showGhost) ghost.hidden = !showGhost;
     fp.eye = Math.max(0.3, Math.min(fp.ceil - 0.15 - fp.ground, fp.eye));
     fp.y = damp(fp.y, fp.eye + fp.ground, 10, dt);     // ground: floor height under you (stages, stepped seating)
     bobAmt = damp(bobAmt, fp.bob ? Math.min(1, speed / SPEED) : 0, 6, dt);

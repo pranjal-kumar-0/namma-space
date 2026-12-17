@@ -382,6 +382,12 @@
     border: 1.5px solid rgba(255, 255, 255, .85); background: rgba(15, 23, 42, .18); pointer-events: none; }
   .fp-stick i { position: absolute; left: 50%; top: 50%; width: 40px; height: 40px; margin: -20px 0 0 -20px; border-radius: 50%;
     background: #fff; box-shadow: 0 2px 8px rgba(15, 23, 42, .3); }
+  .fp-ghost { position: absolute; z-index: 4; left: 22px; bottom: calc(var(--sheet-h, 0px) + 96px); width: 96px; height: 96px; border-radius: 50%;
+    border: 1.5px dashed rgba(255, 255, 255, .9); background: rgba(15, 23, 42, .14); pointer-events: none; }
+  .fp-ghost i { position: absolute; left: 50%; top: 50%; width: 40px; height: 40px; margin: -20px 0 0 -20px; border-radius: 50%;
+    background: rgba(255, 255, 255, .75); }
+  .fp-ghost span { position: absolute; left: 50%; top: 100%; transform: translate(-50%, 6px); font: 600 12px/1 var(--font); color: #fff;
+    text-shadow: 0 1px 3px rgba(15, 23, 42, .7); white-space: nowrap; }
 
   /* ---------- status: progress, loading, empty, toast ---------- */
   #tape { position: absolute; top: var(--gap); left: 50%; transform: translate(-50%, calc(-100% - 32px)); width: 340px; z-index: 13;
