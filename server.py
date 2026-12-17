@@ -985,12 +985,15 @@ class LinkIn(BaseModel):
     T: dict | None = None        # exact placement of b in a's frame; else from the two map positions
     door: dict | None = None     # exact doorway in a's frame; else where the walkable areas come closest
     width: float | None = None
+    near: list[float] | None = None  # [x, z] in a's frame: find the door near here
+    dry_run: bool = False            # work it out and return it without saving (the admin's preview)
 
 
 @app.post("/api/admin/links", dependencies=ADMIN)
 def put_link(body: LinkIn):
     """Join two scans through a door. Replaces any earlier link between the same two scans. With an exact T the
     second scan's map position is moved to agree with it."""
+    near = body.near if body.near and len(body.near) == 2 and all(map(math.isfinite, body.near)) else None
     if body.a == body.b:
         raise HTTPException(400, "Pick two different scans.")
     navs = {}
@@ -1013,12 +1016,14 @@ def put_link(body: LinkIn):
             if body.T is None or "y" not in body.T:
                 T["y"] = linkmod.find_door(navs[body.a], navs[body.b], T)[1]
         else:
-            door, T["y"] = linkmod.find_door(navs[body.a], navs[body.b], T, body.width or linkmod.DOOR_WIDTH)
+            door, T["y"] = linkmod.find_door(navs[body.a], navs[body.b], T, body.width or linkmod.DOOR_WIDTH, near)
             T["y"] = float(body.T["y"]) if body.T and "y" in body.T else T["y"]
     except ValueError as e:
         raise HTTPException(400, str(e)) from None
     lk = {"id": uuid.uuid4().hex[:8], "a": body.a, "b": body.b,
           "T": {k: round(v, 4) for k, v in T.items()}, "door": door}
+    if body.dry_run:
+        return link_view(lk, body.a)
     with links_lock:
         save_links([x for x in load_links() if {x["a"], x["b"]} != {body.a, body.b}] + [lk])
     if body.T is not None and ga:

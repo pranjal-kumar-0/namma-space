@@ -17,6 +17,7 @@ from .nav import decode
 
 EARTH = 6378137.0
 DOOR_WIDTH = 1.2
+NEAR_M = 1.5               # how far from the admin's click the door is looked for
 
 
 def rot(yaw_deg: float, x, z):
@@ -78,10 +79,16 @@ def _cells(nav: dict):
     return xz, h
 
 
-def find_door(nav_a: dict, nav_b: dict, T: dict, width: float = DOOR_WIDTH) -> tuple[dict, float]:
-    """The doorway where the walkable areas come closest, and the floor height step b -> a there.
-    Returns (door, y) with the door in a's frame pointing into b."""
+def find_door(nav_a: dict, nav_b: dict, T: dict, width: float = DOOR_WIDTH, near=None) -> tuple[dict, float]:
+    """The doorway where the walkable areas come closest, and the floor height step b -> a there. near [x, z]
+    (in a's frame) looks only within NEAR_M of that point: a corridor running beside a room is about as close
+    along its whole length, so the admin points at the door. Returns (door, y), the door pointing into b."""
     pa, ha = _cells(nav_a)
+    if near is not None:
+        keep = np.hypot(pa[:, 0] - near[0], pa[:, 1] - near[1]) < NEAR_M
+        if not keep.any():
+            raise ValueError("there is no walkable floor near that point")
+        pa, ha = pa[keep], ha[keep]
     pb, hb = _cells(nav_b)
     if not len(pa) or not len(pb):
         raise ValueError("one of the scans has no walkable area")
