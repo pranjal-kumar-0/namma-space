@@ -925,6 +925,7 @@ renderer.setAnimationLoop(() => {
   if (clr !== clearOn) { clearOn = clr; applyToggles(); }
   cutPlane.constant = walk.active ? 1e5 : clr ? PL.CLEAR_H : !$('cutaway').checked ? 1e5 : Math.min(2.3, walk.ceil - 0.4);
   navFrame(dt);
+  signFrame();
   shiftView(dt);
   ghostFrame();
   handleFrame();
@@ -1709,8 +1710,9 @@ function clearLinks() {
     linkG.remove(o);
   }
 }
-function doorSign(x, z, dir, label) {
+function doorSign(x, z, dir, label, at) {
   const y = nav.heightAt(N.grid, x, z), g = new THREE.Group();
+  g.userData.sign = { at, dir };      // walking, it shows only on its own side of the door (labels draw through walls)
   for (const k of [0, 1]) {            // two arrows in a row, pointing through the door
     const a = anchorArrow(x + dir[0] * 0.75 * k, z + dir[1] * 0.75 * k, Math.atan2(dir[0], dir[1]), [linkArrow, anchorRing], true);
     a.position.y = nav.heightAt(N.grid, x + dir[0] * 0.75 * k, z + dir[1] * 0.75 * k);
@@ -1723,6 +1725,14 @@ function doorSign(x, z, dir, label) {
   tag.position.set(x + dir[0] * 0.4, y + 1.9, z + dir[1] * 0.4);
   g.add(tag);
   return g;
+}
+function signFrame() {
+  for (const g of linkG.children) {
+    const sg = g.userData.sign;
+    if (!sg) continue;
+    const show = !walk.active || (camera.position.x - sg.at[0]) * sg.dir[0] + (camera.position.z - sg.at[1]) * sg.dir[1] < 0;
+    if (g.visible !== show) g.visible = show;
+  }
 }
 async function linkScans(id, token) {
   const links = await fetch(`/api/links?scan=${encodeURIComponent(id)}`).then((r) => (r.ok ? r.json() : [])).catch(() => []);
@@ -1745,8 +1755,8 @@ async function linkScans(id, token) {
     // the door itself is a place: "lobby" finds the way there
     extra.push({ id: `link:${lk.id}`, name: `Door to ${lk.other.name}`, category: 'door', aliases: [`to ${lk.other.name}`, `${lk.other.name} entrance`, 'exit', 'connecting door'],
       pos: [d.at[0], nav.heightAt(N.grid, ...d.at), d.at[1]] });
-    linkG.add(doorSign(d.at[0] - d.dir[0] * 2.6, d.at[1] - d.dir[1] * 2.6, d.dir, `${lk.other.name} →`),
-      doorSign(d.at[0] + d.dir[0] * 2.6, d.at[1] + d.dir[1] * 2.6, [-d.dir[0], -d.dir[1]], `${here} →`));
+    linkG.add(doorSign(d.at[0] - d.dir[0] * 2.6, d.at[1] - d.dir[1] * 2.6, d.dir, `${lk.other.name} →`, d.at),
+      doorSign(d.at[0] + d.dir[0] * 2.6, d.at[1] + d.dir[1] * 2.6, [-d.dir[0], -d.dir[1]], `${here} →`, d.at));
     // the neighbour's model loads after everything else is up (the smaller file: it is mostly seen from afar)
     if (sc.model) {
       linkAbort ??= new AbortController();
@@ -1773,6 +1783,7 @@ async function loadNav(id, token, fx, fz) {
   N.grid = navj && navj.walkable ? nav.loadGrid(navj) : null;
   walk.setOpenings(navj?.openings);
   const own = N.grid, spot = own ? nav.openSpot(own, fx, fz) : -1;     // chosen in this scan, before any linked scan joins
+  if (own && !EDIT) setPois(pois);                // this scan's places right away; a linked scan's join when it has loaded
   const linkedPois = N.grid && !EDIT ? await linkScans(id, token) : [];
   if (token !== loadToken) return;
   walk.grid = N.grid;
