@@ -19,7 +19,7 @@ export async function placeOnMap({ job, api, json, toast, onSaved }) {
       <ul class="md-res" id="mdRes" hidden></ul>
     </div>
     <div class="md-ctl card">
-      <p class="md-hint">Drag the pin to the scan's origin, then rotate until the blue outline sits on the building. Zoom in close for the last metre. Scans already on the map show in grey.</p>
+      <p class="md-hint">Drag the pin to the scan's origin, then rotate until the blue outline sits on the building. Zoom in close for the last metre. Other scans on the map show in grey.</p>
       <label>Rotation <output id="mdHdOut"></output><input type="range" id="mdHd" min="0" max="360" step="0.5"></label>
       <div class="md-btns"><button class="btn sm" data-d="-15" type="button">-15°</button><button class="btn sm" data-d="-1" type="button">-1°</button>
         <button class="btn sm" data-d="1" type="button">+1°</button><button class="btn sm" data-d="15" type="button">+15°</button></div>
@@ -39,12 +39,12 @@ export async function placeOnMap({ job, api, json, toast, onSaved }) {
   let map = null;
   try { await loadMapLibre(); } catch (e) { $('mdErr').textContent = e.message; return; }
 
-  // the other scans already on the map (published ones), drawn in grey so this one can be lined up beside them
+  // the other scans already on the map (drafts too), drawn in grey so this one can be lined up beside them
   const [info, others] = await Promise.all([
     api(`/api/admin/scans/${encodeURIComponent(job.id)}/footprint`).catch(() => ({ footprint: [], tiny: null, model: {} })),
-    fetch('/api/places').then((r) => (r.ok ? r.json() : [])).then((ps) => ps.filter((p) => p.id !== job.id)).catch(() => [])]);
-  const near = !job.geo && others[0];                // a new scan starts next to the last placed one
-  const geo = { ...DEFAULT, ...(near ? { lat: near.geo.lat, lng: near.geo.lng } : {}), ...(job.geo || {}) };
+    fetch('/api/places?drafts=1').then((r) => (r.ok ? r.json() : [])).then((ps) => ps.filter((p) => p.id !== job.id)).catch(() => [])]);
+  const near = !job.geo && others[0];                // a new scan starts on the last placed one, at its height
+  const geo = { ...DEFAULT, ...(near ? { lat: near.geo.lat, lng: near.geo.lng, altitude_m: near.geo.altitude_m || 0 } : {}), ...(job.geo || {}) };
   map = createMap($('mdMap'), { center: [geo.lng, geo.lat], zoom: job.geo ? 19 : near ? 17 : 12, pitch: geo.altitude_m > 0 ? 55 : 0 });
   map.addControl(new window.maplibregl.NavigationControl(), 'bottom-left');
   const marker = new window.maplibregl.Marker({ draggable: true, color: '#2563eb' }).setLngLat([geo.lng, geo.lat]).addTo(map);

@@ -493,14 +493,16 @@ def footprint_of(d: Path) -> list:
 
 
 @app.get("/api/places")
-def list_places():
-    """Published, finished scans that have a geo position, for the map home page."""
+def list_places(request: Request, drafts: bool = False):
+    """Published, finished scans that have a geo position, for the map home page. ?drafts=1 (admins only) adds
+    unpublished ones, so the place-on-map dialog can line a scan up against all its neighbours."""
+    drafts = drafts and is_admin(request)
     with jobs_lock:
         js = sorted(jobs.values(), key=lambda j: j.get("created", 0), reverse=True)
     out = []
     for j in js:
         meta = read_meta(j)
-        if j["status"] != "done" or not meta["published"] or not meta["geo"]:
+        if j["status"] != "done" or not (meta["published"] or drafts) or not meta["geo"]:
             continue
         d = OUTPUTS / j["id"]
         sz = sizes_of(d)
@@ -950,7 +952,16 @@ def admin_edit_page():
     return FileResponse(ROOT / "web" / "index.html", headers=ADMIN_HEADERS)
 
 
-app.mount("/", StaticFiles(directory=ROOT / "web", html=True), name="web")
+class Static(StaticFiles):
+    """The site is plain ES modules with no build step and so no hashed file names: make browsers revalidate
+    (a cheap 304 by ETag) so a deploy is picked up on the next load instead of whenever their cache expires."""
+    async def get_response(self, path, scope):
+        r = await super().get_response(path, scope)
+        r.headers.setdefault("Cache-Control", "no-cache")
+        return r
+
+
+app.mount("/", Static(directory=ROOT / "web", html=True), name="web")
 
 
 @app.on_event("startup")
