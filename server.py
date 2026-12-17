@@ -43,7 +43,7 @@ from pathlib import Path
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -1050,6 +1050,15 @@ def admin_page():
 @app.get("/admin/edit")
 def admin_edit_page():
     return FileResponse(ROOT / "web" / "index.html", headers=ADMIN_HEADERS)
+
+
+@app.get("/qna")
+def qna_page(request: Request):
+    """The team's private Q&A notes (outputs/qna.html, kept out of the repo): admins only."""
+    f = OUTPUTS / "qna.html"
+    if not is_admin(request) or not f.exists():
+        return RedirectResponse("/admin")
+    return FileResponse(f, headers=ADMIN_HEADERS)
 
 
 class Static(StaticFiles):
