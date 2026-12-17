@@ -1280,13 +1280,13 @@ async function loadModel(url, offsetY, signal) {
 
 // Full or lite mesh. The choice is remembered; with no choice yet the lite file is used (it is several times
 // smaller, so it loads in seconds instead of half a minute on a slow connection).
-const MQ_KEY = 'room3d.mesh';
+const MQ_KEY = 'trailo.mesh';
 const mq = { sizes: null, file: null, base: '', offset: 0, q: 'full', loading: false, abort: null, current: null };
 const mbLabel = (n) => `${(n / 1e6).toFixed(1)} MB`;
 function defaultQuality(sizes) {
   if (!sizes?.lite) return 'full';
   const saved = localStorage.getItem(MQ_KEY);
-  return saved === 'full' || saved === 'lite' ? saved : 'lite';
+  return saved === 'full' || saved === 'lite' ? saved : 'full';     // full detail unless you picked the faster one
 }
 function paintQuality() {
   const show = !!mq.sizes?.lite;
