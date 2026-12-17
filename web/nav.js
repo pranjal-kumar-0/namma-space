@@ -63,6 +63,30 @@ export function snap(g, x, z, maxR = 80) {
   return best;
 }
 
+// A good place to stand when a scan opens: the most open walkable cell, preferring ones near (x, z) (the floor centre),
+// so walk mode does not start pressed against a wall in a corridor.
+export function openSpot(g, x, z) {
+  let best = -1, bs = -Infinity;
+  for (let k = 0; k < g.clr.length; k++) {
+    const c = g.clr[k];
+    if (!c) continue;
+    const [cx, cz] = centre(g, k), s = Math.min(c, 150) - 4 * Math.hypot(cx - x, cz - z);   // cm of clearance, minus 4 per metre away
+    if (s > bs) { bs = s; best = k; }
+  }
+  return best;
+}
+// The compass direction [dx, dz] with the longest walkable run from (x, z): where to face on arrival.
+export function longestView(g, x, z, maxD = 20) {
+  let best = [0, -1], bd = -1;
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2, dx = Math.sin(a), dz = -Math.cos(a);
+    let d = 0;
+    while (d < maxD && clearanceAt(g, x + dx * (d + 0.25), z + dz * (d + 0.25))) d += 0.25;
+    if (d > bd) { bd = d; best = [dx, dz]; }
+  }
+  return best;
+}
+
 // Min-heap of cell indices keyed by a Float32Array of priorities.
 class Heap {
   constructor() { this.a = []; this.p = []; }

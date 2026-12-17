@@ -1162,8 +1162,9 @@ const walk = (() => {
     } else {
       const t = state.spawn ? new THREE.Vector3(state.spawn[0], 0, state.spawn[1]) : home ? home.target : new THREE.Vector3();
       const y = EYE + nav.heightAt(state.grid, t.x, t.z);
+      const [dx, dz] = state.grid ? nav.longestView(state.grid, t.x, t.z) : [0, -1];   // face down the longest clear view
       camera.position.set(t.x, y, t.z);
-      camera.lookAt(t.x, y, t.z - 1);
+      camera.lookAt(t.x + dx, y, t.z + dz);
     }
     document.activeElement?.blur?.();         // so Space does not press the button you just clicked
     stopPreview(false); flight = null;
@@ -1771,13 +1772,15 @@ async function loadNav(id, token, fx, fz) {
   if (token !== loadToken) return;
   N.grid = navj && navj.walkable ? nav.loadGrid(navj) : null;
   walk.setOpenings(navj?.openings);
+  const own = N.grid, spot = own ? nav.openSpot(own, fx, fz) : -1;     // chosen in this scan, before any linked scan joins
   const linkedPois = N.grid && !EDIT ? await linkScans(id, token) : [];
   if (token !== loadToken) return;
   walk.grid = N.grid;
   if (N.grid) {
     // start on the walkable cell nearest the floor centre (the grid keeps only its largest component)
-    let k = nav.snap(N.grid, fx, fz);
-    if (k < 0) k = nav.snap(N.grid, fx, fz, Math.max(N.grid.w, N.grid.h));
+    const [sx, sz] = spot >= 0 ? nav.centre(own, spot) : [fx, fz];
+    let k = nav.snap(N.grid, sx, sz);
+    if (k < 0) k = nav.snap(N.grid, sx, sz, Math.max(N.grid.w, N.grid.h));
     if (k < 0) {
       N.grid = walk.grid = null;
       toast('This scan’s walkable map is empty, so it can’t give directions.', true);
