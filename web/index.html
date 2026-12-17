@@ -1783,7 +1783,6 @@ async function loadNav(id, token, fx, fz) {
   N.grid = navj && navj.walkable ? nav.loadGrid(navj) : null;
   walk.setOpenings(navj?.openings);
   const own = N.grid, spot = own ? nav.openSpot(own, fx, fz) : -1;     // chosen in this scan, before any linked scan joins
-  if (own && !EDIT) setPois(pois);                // this scan's places right away; a linked scan's join when it has loaded
   const linkedPois = N.grid && !EDIT ? await linkScans(id, token) : [];
   if (token !== loadToken) return;
   walk.grid = N.grid;
