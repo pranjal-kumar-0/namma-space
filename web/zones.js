@@ -103,7 +103,39 @@ export function zoneCells(g, poly, inset = 0.75) {
 // A flat fill a little above the floor plus an edge band drawn inside the outline (mitred corners), both
 // tinted with the category colour. Neither writes depth, so the route ribbon still draws over them.
 const Y = 0.024;
+// Floor height at (x, z) for scans with floors on several levels (a stage, stepped seating, a linked scan one
+// level up); null for flat scans, where zones are flat polygons.
+let ground = null;
+export function setGround(fn) { ground = fn; }
+const G = (x, z) => (ground ? ground(x, z) : 0);
+// On a stepped floor the fill is a 20 cm mesh over the outline that follows the floor (the edge band hides the
+// stairstep border); flat scans get the exact triangulated polygon.
+function drapedFill(poly) {
+  const b = bounds(poly), S = 0.2, pos = [], idx = [];
+  for (let z = b.z0; z < b.z1; z += S) {
+    for (let x = b.x0; x < b.x1; x += S) {
+      if (!inPoly(poly, x + S / 2, z + S / 2)) continue;
+      const k = pos.length / 3;
+      for (const [px, pz] of [[x, z], [x + S, z], [x, z + S], [x + S, z + S]]) pos.push(px, G(px, pz) + Y, pz);
+      idx.push(k, k + 2, k + 1, k + 1, k + 2, k + 3);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  return g;
+}
+// the outline split into pieces of at most `step` metres, so a draped band can follow steps
+function densify(poly, step = 0.2) {
+  const out = [];
+  poly.forEach((c, i) => {
+    const q = poly[(i + 1) % poly.length], n = Math.max(1, Math.ceil(Math.hypot(q[0] - c[0], q[1] - c[1]) / step));
+    for (let t = 0; t < n; t++) out.push([c[0] + (q[0] - c[0]) * t / n, c[1] + (q[1] - c[1]) * t / n]);
+  });
+  return out;
+}
 function fillGeometry(poly) {
+  if (ground) return drapedFill(poly);
   const tris = THREE.ShapeUtils.triangulateShape(poly.map(([x, z]) => new THREE.Vector2(x, z)), []);
   const pos = poly.flatMap(([x, z]) => [x, Y, z]);
   const g = new THREE.BufferGeometry();
@@ -112,6 +144,7 @@ function fillGeometry(poly) {
   return g;
 }
 export function bandGeometry(poly, width = 0.06, y = Y + 0.001) {
+  if (ground) poly = densify(poly);
   const n = poly.length, s = Math.sign(signedArea(poly)) || 1, inner = [];
   for (let i = 0; i < n; i++) {
     const p = poly[(i + n - 1) % n], c = poly[i], q = poly[(i + 1) % n];
@@ -120,7 +153,7 @@ export function bandGeometry(poly, width = 0.06, y = Y + 0.001) {
     inner.push([c[0] + (m[0] * width) / cos, c[1] + (m[1] * width) / cos]);
   }
   const pos = [], idx = [];
-  for (let i = 0; i < n; i++) pos.push(poly[i][0], y, poly[i][1], inner[i][0], y, inner[i][1]);
+  for (let i = 0; i < n; i++) pos.push(poly[i][0], y + G(...poly[i]), poly[i][1], inner[i][0], y + G(...inner[i]), inner[i][1]);
   for (let i = 0; i < n; i++) {
     const a = 2 * i, b = 2 * ((i + 1) % n);
     idx.push(a, b, a + 1, a + 1, b, b + 1);
@@ -171,7 +204,7 @@ export function makeZoneLabel(zone, { color, iconSvg, onClick }) {
   b.addEventListener('click', (e) => { e.stopPropagation(); onClick(zone); });
   el.appendChild(b);
   const o = new CSS2DObject(el);
-  o.position.set(zone.pos[0], 0.05, zone.pos[2]);
+  o.position.set(zone.pos[0], G(zone.pos[0], zone.pos[2]) + 0.05, zone.pos[2]);
   o.userData.poi = zone;
   return o;
 }
