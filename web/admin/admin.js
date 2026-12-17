@@ -169,7 +169,8 @@ function row(j) {
         <button data-act="rename" data-id="${id}">Rename</button>
         <a href="/?scan=${enc(j.id)}" target="_blank" rel="noopener" ${j.published ? '' : 'hidden'}>View public</a>
         <a href="/markers.html?scan=${enc(j.id)}" target="_blank" rel="noopener">Print AR markers</a>
-        <button data-act="place" data-id="${id}">Place on map</button><hr>
+        <button data-act="place" data-id="${id}">Place on map</button>
+        <button data-act="connect" data-id="${id}">Connect to another scan</button><hr>
         <button data-act="nav" data-id="${id}">Rebuild nav</button>
         <button data-act="lite" data-id="${id}">Build lite model</button>
         <button data-act="tiny" data-id="${id}">Build tiny model</button><hr>
@@ -188,6 +189,7 @@ async function onTable(e) {
     if (b.dataset.act === 'lite') { toast('Building the lite model. This can take a minute.'); await api(`/api/admin/scans/${enc(id)}/compress`, { method: 'POST' }); toast('Lite model ready'); await refresh(); }
     if (b.dataset.act === 'tiny') { toast('Building the tiny map model…'); await api(`/api/admin/scans/${enc(id)}/compress?tiny_only=1`, { method: 'POST' }); toast('Tiny model ready'); await refresh(); }
     if (b.dataset.act === 'place') { const m = await import('/admin/placemap.js'); return m.placeOnMap({ job: j, api, json, toast, onSaved: refresh }); }
+    if (b.dataset.act === 'connect') { const m = await import('/admin/connect.js'); return m.connectScan({ job: j, jobs, api, json, toast }); }
     if (b.dataset.act === 'delete') return confirmDelete(j);
   } catch (err) { toast(err.message, true); }
 }
