@@ -322,6 +322,9 @@
   .poi.under .pin { opacity: 0; pointer-events: none; }
   .tag { font: 500 11px/1 var(--font); color: var(--text); background: #fff; padding: 4px 6px; border-radius: 6px; white-space: nowrap;
     pointer-events: none; box-shadow: var(--shadow-sm); }
+  /* the way into a linked scan, over the arrows at its door */
+  .door-sign { font: 600 13px/1 var(--font); color: #fff; background: #16a34a; padding: 7px 11px; border-radius: 999px; white-space: nowrap;
+    pointer-events: none; box-shadow: var(--shadow-sm); }
 
   /* ---------- walk mode ---------- */
   #walkSign { position: absolute; top: var(--gap); left: 50%; transform: translateX(-50%); width: 400px; z-index: 11;
@@ -680,6 +683,7 @@
     <div class="group float" id="tools" hidden>
       <button class="tool" id="resetView" data-tip="Reset view" aria-label="Reset view"><i data-icon="resetL"></i></button>
       <button class="tool" id="topView" data-tip="Top view" aria-label="Top view"><i data-icon="topL"></i></button>
+      <button class="tool on" id="zonesBtn" data-tip="Show zones" data-tip-on="Hide zones" aria-label="Zones" aria-pressed="true"><i data-icon="eyeL"></i></button>
       <button class="tool edit-only" id="addPlace" data-tip="Add place" aria-label="Add place"><i data-icon="addL"></i></button>
       <button class="tool edit-only" id="addZone" data-tip="Add zone" aria-label="Add zone"><i data-icon="zoneL"></i></button>
       <button class="tool edit-only" id="addAnchor" data-tip="Add AR marker" aria-label="Add AR marker"><i data-icon="qrL"></i></button>
@@ -812,6 +816,7 @@ import { createFirstPerson, damp } from './fpcontrols.js';
 import { CATEGORIES, catChip, catColor, catIcon, catLabel, deletePoi, fadePins, fetchPois, makePin, makeSearch, savePoi } from './pois.js';
 import { SOLAR, hydrateIcons, icon } from './icons.js';
 import * as Z from './zones.js';
+import * as LK from './links.js';
 import * as LM from './landmarks.js';
 import * as PL from './placing.js';
 import * as NE from './navedit.js';
@@ -1132,6 +1137,14 @@ const walk = (() => {
   }
   state.exit = exit;
   state.setOpenings = (o) => { state.openings = Array.isArray(o) ? o : []; };
+  // a linked scan (links.js): its walls and floor bounds join this scan's, and the doorway between them opens
+  state.addScene = (c, door) => {
+    const s = state.col; if (!s) return;
+    s.walls.push(...c.walls);
+    s.minx = Math.min(s.minx, c.minx); s.maxx = Math.max(s.maxx, c.maxx); s.minz = Math.min(s.minz, c.minz); s.maxz = Math.max(s.maxz, c.maxz);
+    state.ceil = fp.ceil = Math.max(state.ceil, c.ceil);
+    state.openings = [...(state.openings || []), door];
+  };
   state.setScene = (c) => { state.col = c; state.ceil = fp.ceil = c.ceil; state.path = c.path || []; state.grid = null; };
   state.enter = (tour = false) => {
     if (!currentScan) return;
@@ -1369,6 +1382,7 @@ async function openScan(job) {
   mq.sizes = null; mq.current = null;
   paintQuality();
   currentScan = job.id;
+  clearLinks();
   resetNav();
   history.replaceState(null, '', EDIT ? `${location.pathname}?scan=${encodeURIComponent(job.id)}` : `${location.pathname}${location.search}#${encodeURIComponent(job.id)}`);
   if (EDIT) syncAdminBar(job);
@@ -1536,6 +1550,8 @@ $('topView').onclick = () => {
 };
 
 function applyToggles() {
+  $('zonesBtn').classList.toggle('on', $('L-zones').checked);
+  $('zonesBtn').setAttribute('aria-pressed', $('L-zones').checked);
   for (const k of LAYERS) layers[k].visible = $('L-' + k).checked && !(clearOn && k === 'ceiling');
   if ($('L-points').checked && currentScan && pointsFor !== currentScan) {
     loadPoints(currentScan, loadToken).catch(() => toast('The point cloud could not be loaded.', true));
@@ -1545,6 +1561,7 @@ function applyToggles() {
   N.pins.forEach((p) => { if (!Z.isZone(p.userData.poi)) p.visible = $('L-pins').checked; });
 }
 document.querySelectorAll('[data-pane=view] input[type=checkbox]').forEach((c) => c.addEventListener('change', applyToggles));
+$('zonesBtn').onclick = () => { $('L-zones').checked = !$('L-zones').checked; applyToggles(); };
 $('showAnchors').addEventListener('change', () => { if (currentScan) setPois(N.all); });
 $('psize').oninput = () => {
   $('psizeOut').textContent = $('psize').value;
@@ -1671,6 +1688,75 @@ function resetNav() {
   renderRoute(); renderPlaces();
 }
 
+// ---------------------------------------------------------------- linked scans
+// A neighbouring scan joined through a door (admin: Connect scans) becomes part of this one: its model is drawn in
+// place, its walkable map, walls and places merge into this scan's, and arrows on the floor mark the door both ways.
+const linkG = new THREE.Group();
+scene.add(linkG);
+let linkAbort = null;
+const linkArrow = new THREE.MeshBasicMaterial({ color: 0x16a34a, side: THREE.DoubleSide, depthTest: false });
+function clearLinks() {
+  linkAbort?.abort(); linkAbort = null;
+  for (const o of [...linkG.children]) {
+    o.traverse((x) => { if (x.isCSS2DObject) x.element.remove(); x.geometry?.dispose(); if (x.material !== anchorRing && x.material !== linkArrow) { x.material?.map?.dispose(); x.material?.dispose?.(); } });
+    linkG.remove(o);
+  }
+}
+function doorSign(x, z, dir, label) {
+  const y = nav.heightAt(N.grid, x, z), g = new THREE.Group();
+  for (const k of [0, 1]) {            // two arrows in a row, pointing through the door
+    const a = anchorArrow(x + dir[0] * 0.75 * k, z + dir[1] * 0.75 * k, Math.atan2(dir[0], dir[1]), [linkArrow, anchorRing], true);
+    a.position.y = nav.heightAt(N.grid, x + dir[0] * 0.75 * k, z + dir[1] * 0.75 * k);
+    g.add(a);
+  }
+  const el = document.createElement('div');
+  el.className = 'door-sign';
+  el.textContent = label;
+  const tag = new CSS2DObject(el);
+  tag.position.set(x + dir[0] * 0.4, y + 1.9, z + dir[1] * 0.4);
+  g.add(tag);
+  return g;
+}
+async function linkScans(id, token) {
+  const links = await fetch(`/api/links?scan=${encodeURIComponent(id)}`).then((r) => (r.ok ? r.json() : [])).catch(() => []);
+  const extra = [];
+  const here = $('scanName').textContent || 'this place';
+  for (const lk of links) {
+    const base = `/results/${encodeURIComponent(lk.other.id)}/`;
+    const [sc, nj, pois] = await Promise.all([
+      fetch(base + 'scene.json').then((r) => (r.ok ? r.json() : null)).catch(() => null),
+      fetch(base + 'nav.json').then((r) => (r.ok ? r.json() : null)).catch(() => null),
+      fetchPois(lk.other.id).catch(() => [])]);
+    if (token !== loadToken) return [];
+    if (!sc || !nj?.walkable || !N.grid) continue;
+    const T = lk.T, d = lk.door;
+    N.grid = LK.mergeGrid(N.grid, nav.loadGrid(nj), T, d);
+    const fe = sc.floor_extent, cs = [[fe.min[0], fe.min[1]], [fe.max[0], fe.min[1]], [fe.min[0], fe.max[1]], [fe.max[0], fe.max[1]]].map(([x, z]) => LK.toThis(T, x, z));
+    walk.addScene({ walls: LK.wallsOf(wallPieces(sc.walls || []), T), ceil: sc.ceiling_height + (T.y || 0),
+      minx: Math.min(...cs.map((c) => c[0])), maxx: Math.max(...cs.map((c) => c[0])), minz: Math.min(...cs.map((c) => c[1])), maxz: Math.max(...cs.map((c) => c[1])) }, LK.opening(d));
+    extra.push(...LK.poisOf(pois, T, lk.other));
+    // the door itself is a place: "lobby" finds the way there
+    extra.push({ id: `link:${lk.id}`, name: `Door to ${lk.other.name}`, category: 'door', aliases: [`to ${lk.other.name}`, `${lk.other.name} entrance`, 'exit', 'connecting door'],
+      pos: [d.at[0], nav.heightAt(N.grid, ...d.at), d.at[1]] });
+    linkG.add(doorSign(d.at[0] - d.dir[0] * 2.6, d.at[1] - d.dir[1] * 2.6, d.dir, `${lk.other.name} →`),
+      doorSign(d.at[0] + d.dir[0] * 2.6, d.at[1] + d.dir[1] * 2.6, [-d.dir[0], -d.dir[1]], `${here} →`));
+    // the neighbour's model loads after everything else is up (the smaller file: it is mostly seen from afar)
+    if (sc.model) {
+      linkAbort ??= new AbortController();
+      const file = lk.other.sizes?.lite ? 'model.lite.glb' : sc.model.file;
+      loadModel(base + file, sc.model.offset_y || 0, linkAbort.signal).then((m) => {
+        if (token !== loadToken) return;
+        const g = new THREE.Group();
+        g.rotation.y = -T.yaw_deg * Math.PI / 180;      // links.js R(yaw) is three's rotation by -yaw about y
+        g.position.set(T.x, T.y || 0, T.z);
+        g.add(m);
+        linkG.add(g);
+      }).catch(() => {});
+    }
+  }
+  return extra;
+}
+
 async function loadNav(id, token, fx, fz) {
   const base = `/results/${encodeURIComponent(id)}/`;
   const [navj, pois] = await Promise.all([
@@ -1678,8 +1764,10 @@ async function loadNav(id, token, fx, fz) {
     fetchPois(id).catch(() => [])]);
   if (token !== loadToken) return;
   N.grid = navj && navj.walkable ? nav.loadGrid(navj) : null;
-  walk.grid = N.grid;
   walk.setOpenings(navj?.openings);
+  const linkedPois = N.grid && !EDIT ? await linkScans(id, token) : [];
+  if (token !== loadToken) return;
+  walk.grid = N.grid;
   if (N.grid) {
     // start on the walkable cell nearest the floor centre (the grid keeps only its largest component)
     let k = nav.snap(N.grid, fx, fz);
@@ -1689,13 +1777,14 @@ async function loadNav(id, token, fx, fz) {
       toast('This scan’s walkable map is empty, so it can’t give directions.', true);
     } else {
       buildWalkable(N.grid);
-      const area = Math.round(navj.walkable * navj.cell ** 2);
+      let cells = 0; for (const c of N.grid.clr) if (c) cells++;
+      const area = Math.round(cells * N.grid.cell ** 2);
       $('readout').textContent += `, ${area} m² walkable`;
       $('scanMeta').textContent += `, ${area} m² walkable`;
       setStart(nav.centre(N.grid, k), YOU, false);
     }
   }
-  setPois(pois);
+  setPois([...pois, ...linkedPois]);
   $('mmWrap').hidden = !N.grid || !$('showMap').checked;
   deepLink();
 }
@@ -1754,6 +1843,7 @@ function anchorArrow(x, z, yaw, [dotMat, haloMat] = [anchorMat, anchorRing], wit
 }
 function setPois(all) {
   N.all = all;
+  Z.setGround(N.grid?.hgt ? (x, z) => nav.heightAt(N.grid, x, z) : null);
   all = LM.sync(all); LM.setVisible(EDIT);                 // landmarks are drawn by landmarks.js and kept out of search and pins
   const pois = all.filter((p) => !isAnchor(p) || $('showAnchors').checked);
   N.pois = pois;
