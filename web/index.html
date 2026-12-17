@@ -1871,7 +1871,8 @@ function setPois(all) {
   for (const p of N.pins) { p.element.remove(); p.parent?.remove(p); }
   for (const z of [...layers.zones.children]) { z.traverse((o) => { o.geometry?.dispose(); o.material?.dispose?.(); }); layers.zones.remove(z); }
   N.zones = [];
-  N.pins = all.map((p) => {
+  N.pins = all.map((p) => { try { return makeMarker(p); } catch (e) { console.error('place', p.name, e); return null; } }).filter(Boolean);
+  function makeMarker(p) {
     if (isAnchor(p)) {
       const pin = makePin(p, (q) => openCard(q, true));
       pin.element.classList.add('anchor'); layers.pins.add(pin);
@@ -1887,7 +1888,7 @@ function setPois(all) {
       return label;
     }
     const pin = makePin(p, (q) => openCard(q, true)); layers.pins.add(pin); return pin;
-  });
+  }
   N.pointPins = N.pins.filter((p) => !Z.isZone(p.userData.poi));
   N.search = makeSearch(pois);
   if (N.dest) N.dest = pois.find((p) => p.id === N.dest.id) || null;
