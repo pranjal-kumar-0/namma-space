@@ -960,6 +960,8 @@ const walk = (() => {
     caster.setFromCamera(ndc.set(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1), camera);
     const { origin: o, direction: d } = caster.ray, h = Math.hypot(d.x, d.z);
     let t = d.y < -1e-3 ? -o.y / d.y : Infinity, tw = Infinity;
+    // floors on several levels: settle on the height under the hit point (a few rounds is enough)
+    for (let k = 0; k < 4 && state.grid?.hgt && Number.isFinite(t); k++) t = (nav.heightAt(state.grid, o.x + d.x * t, o.z + d.z * t) - o.y) / d.y;
     for (const w of state.col?.walls || []) {
       const sx = w.x2 - w.x1, sz = w.z2 - w.z1, den = d.x * sz - d.z * sx;
       if (Math.abs(den) < 1e-9) continue;
@@ -977,7 +979,7 @@ const walk = (() => {
   function hoverAt(cx, cy) {
     const t = state.active && !state.tour ? target(cx, cy) : null;
     hoverRing.visible = !!t;
-    if (t) hoverRing.position.set(t[0], 0.02, t[1]);
+    if (t) hoverRing.position.set(t[0], nav.heightAt(state.grid, t[0], t[1]) + 0.02, t[1]);
   }
   function pickWalk(cx, cy) {
     if (!state.grid) return toast('This scan has no walkable map, so click-to-walk is off.', true);
@@ -985,7 +987,7 @@ const walk = (() => {
     const r = t && nav.route(state.grid, [camera.position.x, camera.position.z], t);
     if (!r || r.length < 0.1) return;
     state.go(r.line, null, null, { speed: CLICK_SPEED * (fp.sprinting() ? 1.8 : 1), free: true });
-    destRing.position.set(t[0], 0.021, t[1]);
+    destRing.position.set(t[0], nav.heightAt(state.grid, t[0], t[1]) + 0.021, t[1]);
   }
 
   function segDist(x, z, w) {
@@ -1065,9 +1067,11 @@ const walk = (() => {
     for (let i = 1; i < line.length; i++) cum.push(cum[i - 1] + Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]));
     state.follow = { line, cum, total: cum[cum.length - 1], s: 0, done, target, speed, free, steer: !free, v: was ? fp.vel.length() : 0 };
     if (!was) {
-      camera.position.set(line[0][0], EYE, line[0][1]);
+      const y = EYE + nav.heightAt(state.grid, line[0][0], line[0][1]);
+      camera.position.set(line[0][0], y, line[0][1]);
+      fp.ground = y - EYE; fp.y = y;
       const [lx, lz] = along(state.follow, 1);
-      camera.lookAt(lx, EYE - 0.25, lz);
+      camera.lookAt(lx, y - 0.25, lz);
     }
   };
 
@@ -1089,6 +1093,7 @@ const walk = (() => {
     if (state.tour) { tourStep(dt); fp.y = camera.position.y; }
     else {
       if (state.follow) followStep(dt); else fp.move(dt, resolve);
+      fp.ground = nav.heightAt(state.grid, camera.position.x, camera.position.z);
       fp.pose(dt, state.follow ? state.follow.v : fp.vel.length());
     }
     destRing.visible = !!state.follow?.free;
@@ -1137,12 +1142,14 @@ const walk = (() => {
       camera.lookAt(p0.pos[0] + p0.dir[0], EYE, p0.pos[2] + p0.dir[2]);
     } else {
       const t = state.spawn ? new THREE.Vector3(state.spawn[0], 0, state.spawn[1]) : home ? home.target : new THREE.Vector3();
-      camera.position.set(t.x, EYE, t.z);
-      camera.lookAt(t.x, EYE, t.z - 1);
+      const y = EYE + nav.heightAt(state.grid, t.x, t.z);
+      camera.position.set(t.x, y, t.z);
+      camera.lookAt(t.x, y, t.z - 1);
     }
     document.activeElement?.blur?.();         // so Space does not press the button you just clicked
     stopPreview(false); flight = null;
-    fp.reset(); fp.eye = fp.y = EYE;
+    fp.reset(); fp.eye = EYE;
+    fp.ground = nav.heightAt(state.grid, camera.position.x, camera.position.z); fp.y = EYE + fp.ground;
     state.active = fp.active = true; controls.enabled = false;
     state.tour = tour && state.path.length > 1; state.tourAt = 0;
     $('tourBtn').classList.toggle('on', state.tour);
@@ -1634,7 +1641,8 @@ function ribbon(pts, width = 0.3, y = 0.02, mat = routeMat, order = 5) {
     const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)];
     let tx = b[0] - a[0], tz = b[1] - a[1]; const L = Math.hypot(tx, tz) || 1; tx /= L; tz /= L;
     if (i) u += Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) / 0.45;
-    pos.push(p[0] - tz * width / 2, y, p[1] + tx * width / 2, p[0] + tz * width / 2, y, p[1] - tx * width / 2);
+    const py = y + (p[2] || 0);              // p[2]: floor height (nav.drape) on scans with several levels
+    pos.push(p[0] - tz * width / 2, py, p[1] + tx * width / 2, p[0] + tz * width / 2, py, p[1] - tx * width / 2);
     uv.push(u, 0, u, 1);
     if (i) { const k = 2 * i; idx.push(k - 2, k - 1, k, k - 1, k + 1, k); }
   });
@@ -1825,7 +1833,7 @@ function setStart(xz, label = YOU, reroute = true) {
   if (k < 0) return toast('There’s no walkable floor there. Pick a spot on the open floor.', true);
   N.start = { xz: nav.centre(N.grid, k), label };
   N.field = nav.distanceField(N.grid, k); N.fieldAt = N.start.xz; N.fieldFrom = label;
-  youMark.position.set(N.start.xz[0], 0.025, N.start.xz[1]);
+  youMark.position.set(N.start.xz[0], nav.heightAt(N.grid, N.start.xz[0], N.start.xz[1]) + 0.025, N.start.xz[1]);
   youMark.visible = true;
   walk.spawn = N.start.xz;
   N.mapDirty = true;
@@ -1847,9 +1855,10 @@ function navigateTo(poi, focus = true) {
   N.route = r;
   if (focus) setView('route');
   if (!r) { renderRoute(); return toast(`No walkable path to ${poi.name}. Try another start point.`, true); }
-  routeG.add(ribbon(r.display, 0.42, 0.018, casingMat, 4), ribbon(r.display));
+  const draped = nav.drape(N.grid, r.display);
+  routeG.add(ribbon(draped, 0.42, 0.018, casingMat, 4), ribbon(draped));
   const end = r.line[r.line.length - 1];
-  goalRings.forEach((m) => { m.position.set(end[0], 0.03, end[1]); routeG.add(m); });
+  goalRings.forEach((m) => { m.position.set(end[0], nav.heightAt(N.grid, end[0], end[1]) + 0.03, end[1]); routeG.add(m); });
   N.mapDirty = true;
   renderRoute();
   if (focus && !walk.active) flyToRoute(r);
@@ -2060,8 +2069,8 @@ function previewStep(dt) {
   const at = routeAt(pv, s), ahead = routeAt(pv, Math.min(pv.total, s + LOOK_AHEAD));
   const want = new THREE.Vector2(ahead[0] - at[0], ahead[1] - at[1]);
   if (want.lengthSq() > 1e-4) pv.dir.lerp(want.normalize(), 1 - Math.exp(-3 * dt)).normalize();   // smooth through corners
-  const tgt = new THREE.Vector3(ahead[0], 0.2, ahead[1]), far = camera.aspect < 1 ? 1.5 : 1;   // portrait: a narrower view
-  const pos = new THREE.Vector3(at[0] - pv.dir.x * CHASE_BACK * far, CHASE_UP * far, at[1] - pv.dir.y * CHASE_BACK * far);
+  const tgt = new THREE.Vector3(ahead[0], 0.2 + nav.heightAt(N.grid, ...ahead), ahead[1]), far = camera.aspect < 1 ? 1.5 : 1;   // portrait: a narrower view
+  const pos = new THREE.Vector3(at[0] - pv.dir.x * CHASE_BACK * far, CHASE_UP * far + nav.heightAt(N.grid, ...at), at[1] - pv.dir.y * CHASE_BACK * far);
   const k = 1 - Math.exp(-(t < 0.15 ? 5 : 9) * dt);      // a softer catch-up from wherever the camera was
   camera.position.lerp(pos, k);
   controls.target.lerp(tgt, k);
@@ -2998,7 +3007,14 @@ function buildWalkable(g) {
   }
   const tex = new THREE.DataTexture(data, g.w, g.h);
   tex.magFilter = THREE.NearestFilter; tex.needsUpdate = true;
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(g.w * g.cell, g.h * g.cell),
+  const seg = g.hgt ? [Math.ceil(g.w / 2), Math.ceil(g.h / 2)] : [1, 1];      // 10 cm facets follow stage and tiers
+  const geo = new THREE.PlaneGeometry(g.w * g.cell, g.h * g.cell, ...seg);
+  if (g.hgt) {
+    const p = geo.attributes.position, cx = g.ox + g.w * g.cell / 2, cz = g.oz + g.h * g.cell / 2;
+    for (let k = 0; k < p.count; k++) p.setZ(k, nav.heightAt(g, cx + p.getX(k), cz - p.getY(k)));   // plane y -> world -z
+    geo.computeBoundingSphere();
+  }
+  const m = new THREE.Mesh(geo,
     new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
   m.rotation.x = -Math.PI / 2;
   m.position.set(g.ox + g.w * g.cell / 2, 0.012, g.oz + g.h * g.cell / 2);

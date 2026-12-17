@@ -15,7 +15,7 @@ export function createFirstPerson(camera, dom, o) {
   const SPEED = 1.7, SPRINT = 1.8, ACCEL = 9, FRICTION = 7, CLIMB = 1.2;
   const SENS = 0.0022, DRAG = 0.0042, STICK_R = 48;
   const fp = { active: false, locked: false, canLock: 'requestPointerLock' in dom, autorun: false, bob: true,
-    eye: 1.6, y: 1.6, ceil: 3, vel: new THREE.Vector2(), fov0: camera.fov };
+    eye: 1.6, y: 1.6, ground: 0, ceil: 3, vel: new THREE.Vector2(), fov0: camera.fov };
   const keys = new Set(), ptrs = new Map();
   const euler = new THREE.Euler(0, 0, 0, 'YXZ'), fwd = new THREE.Vector3();
   let unlockedAt = 0, legacy = false, stick = null, phase = 0, bobAmt = 0;
@@ -166,8 +166,8 @@ export function createFirstPerson(camera, dom, o) {
 
   // Eye height, head bob and FOV for one frame, at the given ground speed (m/s).
   fp.pose = (dt, speed) => {
-    fp.eye = Math.max(0.3, Math.min(fp.ceil - 0.15, fp.eye));
-    fp.y = damp(fp.y, fp.eye, 12, dt);
+    fp.eye = Math.max(0.3, Math.min(fp.ceil - 0.15 - fp.ground, fp.eye));
+    fp.y = damp(fp.y, fp.eye + fp.ground, 10, dt);     // ground: floor height under you (stages, stepped seating)
     bobAmt = damp(bobAmt, fp.bob ? Math.min(1, speed / SPEED) : 0, 6, dt);
     phase += dt * speed * Math.PI * 2 / 1.4;            // one bob per step, ~0.7 m strides
     camera.position.y = fp.y + 0.02 * bobAmt * Math.sin(2 * phase);

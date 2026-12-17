@@ -4,12 +4,37 @@
 const SQRT2 = Math.SQRT2;
 const WALK_SPEED = 1.2;          // m/s, for the ETA
 
-// nav.json: {origin:[x0,z0], cell, w, h, radius, clearance: base64 uint8 cm per cell (0 = blocked), rows along +z}
+const bytes = (b64) => { const bin = atob(b64), a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i); return a; };
+
+// nav.json: {origin:[x0,z0], cell, w, h, radius, clearance: base64 uint8 cm per cell (0 = blocked), rows along +z,
+// height?: base64 int16 floor height in cm per cell, only for scans with floors on several levels (stage, tiers)}
 export function loadGrid(nav) {
-  const bin = atob(nav.clearance);
-  const clr = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) clr[i] = bin.charCodeAt(i);
-  return { ox: nav.origin[0], oz: nav.origin[1], cell: nav.cell, w: nav.w, h: nav.h, clr };
+  const clr = bytes(nav.clearance);
+  const hgt = nav.height ? new Int16Array(bytes(nav.height).buffer) : null;
+  return { ox: nav.origin[0], oz: nav.origin[1], cell: nav.cell, w: nav.w, h: nav.h, clr, hgt };
+}
+
+// Floor height in metres at (x, z), bilinear between cell centres; 0 for single-floor scans.
+export function heightAt(g, x, z) {
+  if (!g?.hgt) return 0;
+  const fx = Math.min(g.w - 1, Math.max(0, (x - g.ox) / g.cell - 0.5)), fz = Math.min(g.h - 1, Math.max(0, (z - g.oz) / g.cell - 0.5));
+  const i = Math.min(g.w - 2, Math.floor(fx)), j = Math.min(g.h - 2, Math.floor(fz)), u = fx - i, v = fz - j, H = g.hgt, w = g.w;
+  const a = H[j * w + i] + (H[j * w + i + 1] - H[j * w + i]) * u, b = H[(j + 1) * w + i] + (H[(j + 1) * w + i + 1] - H[(j + 1) * w + i]) * u;
+  return (a + (b - a) * v) / 100;
+}
+
+// Points [[x, z], ...] resampled every `step` m with the floor height as a third value, so a ribbon drawn
+// through them follows steps and slopes instead of cutting through them. Flat scans pass through unchanged.
+export function drape(g, pts, step = 0.1) {
+  if (!g?.hgt || pts.length < 2) return pts;
+  const out = [];
+  for (let k = 1; k < pts.length; k++) {
+    const [ax, az] = pts[k - 1], [bx, bz] = pts[k], n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / step));
+    for (let s = 0; s < n; s++) { const x = ax + (bx - ax) * s / n, z = az + (bz - az) * s / n; out.push([x, z, heightAt(g, x, z)]); }
+  }
+  const [x, z] = pts[pts.length - 1];
+  out.push([x, z, heightAt(g, x, z)]);
+  return out;
 }
 
 export const cellOf = (g, x, z) => [Math.floor((x - g.ox) / g.cell), Math.floor((z - g.oz) / g.cell)];
