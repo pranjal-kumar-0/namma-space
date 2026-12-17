@@ -137,8 +137,9 @@ def build_nav(P: np.ndarray, walls: list[dict], ceiling: float, floor_extent: di
         y_hi = P[:, 1] - ndi.maximum_filter(ground, 7)[jj, ii]
         k = int(round(0.15 / cell))
         ledge = ndi.maximum_filter(ground, k) - ndi.minimum_filter(ground, k) > STEP
-        # stairs and ramps are narrow and railed, and people keep to the side on them: use the slim body there
-        k = int(round(0.5 / cell))
+        # stairs, ramps and stepped seating are narrow (railings, legroom between rows) and people squeeze
+        # through: use the slim body anywhere within 0.75 m of a change in floor level
+        k = int(round(1.5 / cell))
         sloped = ndi.maximum_filter(ground, k) - ndi.minimum_filter(ground, k) > 0.05
     else:
         y = y_hi = P[:, 1] - _floor_height(P, ij, inb, W, H)
@@ -185,8 +186,9 @@ def build_nav(P: np.ndarray, walls: list[dict], ceiling: float, floor_extent: di
         solid &= ~opened
         door |= opened
     floor |= door                                  # thresholds are often unscanned
-    # grow obstacles a cell to catch thin legs, but not in doorways where 5 cm decides if you fit
-    obst = np.where(door, solid, ndi.binary_dilation(solid, np.ones((3, 3))))
+    # grow obstacles a cell to catch thin legs, but not in doorways or between rows of tiered seats, where 5 cm
+    # decides if you fit
+    obst = np.where(door | sloped, solid, ndi.binary_dilation(solid, np.ones((3, 3))))
 
     free = floor & ~obst & ~wall & ~blocked
     clear = ndi.distance_transform_edt(free) * cell
