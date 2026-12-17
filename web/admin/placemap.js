@@ -1,6 +1,6 @@
 // Admin "Place on map": drag a pin to the scan's origin, rotate the outline onto the building, save the geo.
 // Geo convention: see web/mapcore.js (heading_deg = compass bearing of the scan's -z axis).
-import { loadMapLibre, createMap, TinyModels, footprintRing } from '/mapcore.js';
+import { loadMapLibre, createMap, TinyModels, footprintRing, centerOf } from '/mapcore.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const DEFAULT = { lat: 19.133, lng: 72.913, heading_deg: 0, scale: 1, altitude_m: 0 };
@@ -19,7 +19,7 @@ export async function placeOnMap({ job, api, json, toast, onSaved }) {
       <ul class="md-res" id="mdRes" hidden></ul>
     </div>
     <div class="md-ctl card">
-      <p class="md-hint">Drag the pin to the scan's origin, then rotate until the blue outline sits on the building. Zoom in close for the last metre.</p>
+      <p class="md-hint">Drag the pin to the scan's origin, then rotate until the blue outline sits on the building. Zoom in close for the last metre. Scans already on the map show in grey.</p>
       <label>Rotation <output id="mdHdOut"></output><input type="range" id="mdHd" min="0" max="360" step="0.5"></label>
       <div class="md-btns"><button class="btn sm" data-d="-15" type="button">-15°</button><button class="btn sm" data-d="-1" type="button">-1°</button>
         <button class="btn sm" data-d="1" type="button">+1°</button><button class="btn sm" data-d="15" type="button">+15°</button></div>
@@ -39,9 +39,13 @@ export async function placeOnMap({ job, api, json, toast, onSaved }) {
   let map = null;
   try { await loadMapLibre(); } catch (e) { $('mdErr').textContent = e.message; return; }
 
-  const info = await api(`/api/admin/scans/${encodeURIComponent(job.id)}/footprint`).catch(() => ({ footprint: [], tiny: null, model: {} }));
-  const geo = { ...DEFAULT, ...(job.geo || {}) };
-  map = createMap($('mdMap'), { center: [geo.lng, geo.lat], zoom: job.geo ? 19 : 12, pitch: geo.altitude_m > 0 ? 55 : 0 });
+  // the other scans already on the map (published ones), drawn in grey so this one can be lined up beside them
+  const [info, others] = await Promise.all([
+    api(`/api/admin/scans/${encodeURIComponent(job.id)}/footprint`).catch(() => ({ footprint: [], tiny: null, model: {} })),
+    fetch('/api/places').then((r) => (r.ok ? r.json() : [])).then((ps) => ps.filter((p) => p.id !== job.id)).catch(() => [])]);
+  const near = !job.geo && others[0];                // a new scan starts next to the last placed one
+  const geo = { ...DEFAULT, ...(near ? { lat: near.geo.lat, lng: near.geo.lng } : {}), ...(job.geo || {}) };
+  map = createMap($('mdMap'), { center: [geo.lng, geo.lat], zoom: job.geo ? 19 : near ? 17 : 12, pitch: geo.altitude_m > 0 ? 55 : 0 });
   map.addControl(new window.maplibregl.NavigationControl(), 'bottom-left');
   const marker = new window.maplibregl.Marker({ draggable: true, color: '#2563eb' }).setLngLat([geo.lng, geo.lat]).addTo(map);
   const tiny = new TinyModels(map, { minZoom: 14, opacity: 0.8 });
@@ -49,14 +53,27 @@ export async function placeOnMap({ job, api, json, toast, onSaved }) {
   const sync = () => {
     marker.setLngLat([geo.lng, geo.lat]);
     map.getSource?.('fp')?.setData(fc());
-    tiny.setPlaces(info.tiny ? [{ id: job.id, geo: { ...geo }, tiny: info.tiny, model: info.model }] : []);
+    tiny.setPlaces([...(info.tiny ? [{ id: job.id, geo: { ...geo }, tiny: info.tiny, model: info.model }] : []), ...others.filter((p) => p.tiny)]);
     $('mdHd').value = geo.heading_deg; $('mdHdOut').textContent = `${geo.heading_deg.toFixed(1)}°`;
     const a = geo.altitude_m || 0, fl = Math.round(a / FLOOR_M);
     $('mdAlt').value = Math.min(120, a); $('mdAltN').value = a;
     $('mdAltOut').textContent = a < 0.25 ? 'Ground' : `${a.toFixed(1)} m${fl >= 1 && Math.abs(a - fl * FLOOR_M) < 0.3 ? `, floor ${fl}` : ''}`;
   };
+  const othersFc = {
+    type: 'FeatureCollection',
+    features: others.flatMap((p) => [
+      ...(p.footprint?.length > 2 ? [{ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [footprintRing(p.geo, p.footprint)] } }] : []),
+      { type: 'Feature', properties: { name: p.name + (p.geo.altitude_m > 0 ? ` (${p.geo.altitude_m} m up)` : '') }, geometry: { type: 'Point', coordinates: centerOf(p.geo, p.footprint) } }]),
+  };
   map.onStyle(() => {
     if (map.getSource('fp')) return;
+    map.addSource('others', { type: 'geojson', data: othersFc });
+    const below = map.getLayer('tiny-models') ? 'tiny-models' : undefined;
+    map.addLayer({ id: 'others-fill', type: 'fill', source: 'others', filter: ['==', '$type', 'Polygon'], paint: { 'fill-color': '#64748b', 'fill-opacity': .14 } }, below);
+    map.addLayer({ id: 'others-line', type: 'line', source: 'others', filter: ['==', '$type', 'Polygon'], paint: { 'line-color': '#64748b', 'line-width': 1.5, 'line-dasharray': [2, 1.5] } }, below);
+    map.addLayer({ id: 'others-label', type: 'symbol', source: 'others', filter: ['==', '$type', 'Point'],
+      layout: { 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Regular'], 'text-size': 12, 'text-offset': [0, 1.2] },
+      paint: { 'text-color': '#334155', 'text-halo-color': '#fff', 'text-halo-width': 1.5 } });
     map.addSource('fp', { type: 'geojson', data: fc() });
     const before = map.getLayer('tiny-models') ? 'tiny-models' : undefined;
     map.addLayer({ id: 'fp-fill', type: 'fill', source: 'fp', paint: { 'fill-color': '#2563eb', 'fill-opacity': .2 } }, before);
